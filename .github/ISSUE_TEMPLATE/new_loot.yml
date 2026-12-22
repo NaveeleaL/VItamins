@@ -1,0 +1,31 @@
+name: New loot for Merge Da Bags
+description: You found loot the mod doesn't know or doesn't fit in quite right
+title: "[Loot] "
+labels: ["merge-da-bags", "loot"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This is all I need to add it. It works best with a bag that holds only this one kind of loot, and as much of it as possible.
+  - type: input
+    id: name
+    attributes:
+      label: What did you find?
+      description: The name shown on screen or in the log, for example "Marked Bills #2".
+    validations:
+      required: true
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: Screenshot of the capacity bar
+      description: Look at the bag in the game and drop the screenshot here.
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Bag contents from the log
+      description: Pick "Write bag contents to the log" in the menu of the mod and paste the lines from vise.log or ViceHook.log.
+      render: text
+    validations:
+      required: true

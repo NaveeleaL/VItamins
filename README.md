@@ -16,6 +16,10 @@ All versions are on the [releases page](../../releases).
 
 ## Something doesn't work?
 
-Open an [issue](../../issues) and tell me which mod, which version and which mod loader you use. The log helps a lot: `vise.log` or `ViceHook.log`.
+Open an [issue](../../issues/new/choose). There are templates for bugs, for ideas and for loot that Merge Da Bags doesn't know yet. The log helps a lot: `vise.log` or `ViceHook.log`.
 
 These are unofficial fan-made mods. They contain no game files and have nothing to do with Rockstar Games or Take-Two.
+
+## License
+
+[MIT](LICENSE). Use the code in your own mods if you like.

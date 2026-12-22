@@ -1,0 +1,21 @@
+name: Idea
+description: Something you'd like to see in a mod, or an idea for a new one
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: mod
+    attributes:
+      label: Mod
+      options:
+        - Frozen Rivals
+        - Merge Da Bags
+        - A new mod
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: What should it do, and when would you use it?
+    validations:
+      required: true

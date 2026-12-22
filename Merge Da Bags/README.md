@@ -34,7 +34,7 @@ In VISE you'll find it under Extensions, in ViceHook under Lua mods:
 
 - Save your game before you use it for the first time.
 - Bags in cars that don't belong to you are not found.
-- I haven't come across every kind of loot yet. A few rarer drugs are counted with a cautious 12.5 %, so a bag may stay a bit emptier than it could be. Loot the mod can't judge at all is left alone and its name is shown on screen. If you find some, tell me the name and post a screenshot of the capacity bar, and I'll add it.
+- I haven't come across every kind of loot yet. A few rarer drugs are counted with a cautious 12.5 %, so a bag may stay a bit emptier than it could be. Loot the mod can't judge at all is left alone and its name is shown on screen. If you find some, [open an issue](../../../issues/new?template=new_loot.yml) with a screenshot of the capacity bar, and I'll add it.
 - Tested in story mode with Lucia, using the VISE version. Jason should work the same way, but I haven't tried it yet.
 - The ViceHook version does exactly the same, but I haven't been able to test it in the game myself. Feedback is welcome.
 

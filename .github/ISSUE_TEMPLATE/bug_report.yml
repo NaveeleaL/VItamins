@@ -1,0 +1,51 @@
+name: Bug report
+description: A mod doesn't work the way it should
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: mod
+    attributes:
+      label: Mod
+      options:
+        - Frozen Rivals
+        - Merge Da Bags
+    validations:
+      required: true
+  - type: input
+    id: mod-version
+    attributes:
+      label: Mod version
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: loader
+    attributes:
+      label: Mod loader
+      options:
+        - VISE
+        - ViceHook
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Version of the mod loader and the game
+      placeholder: "VISE 0.7.1, GTA VI 1.0.2.1"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead? Screenshots help.
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: The lines about the mod from vise.log or ViceHook.log. Have a quick look first, a log can contain your Windows user name.
+      render: text
+    validations:
+      required: false
