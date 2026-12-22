@@ -11,7 +11,7 @@ body:
     id: name
     attributes:
       label: What did you find?
-      description: The name shown on screen or in the log, for example "Marked Bills #2".
+      description: 'The name shown on screen or in the log, for example "Marked Bills #2".'
     validations:
       required: true
   - type: textarea
