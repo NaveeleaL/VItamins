@@ -2,7 +2,7 @@
 
 ![Merge Da Bags](Thumbnail.png)
 
-**[Download 1.0.0](../../../releases/tag/merge-da-bags-v1.0.0)**
+**[Download 1.0.1](../../../releases/tag/merge-da-bags-v1.0.1)**
 
 Merge Da Bags puts the loot of your stash bags together, so you don't have to drive around with four half-empty ones.
 
@@ -21,7 +21,7 @@ Press **Page Down** and the mod moves the loot you already have into as few bags
 - Pills, Weed, Crystal, Ecstasy: 8 %, 12 per bag
 - Cocaine: 12.5 %, 8 per bag
 - Purple Dank, Marked Bills: 5 %, 20 per bag
-- Jewelry, Precious Jewelry: 2 %, 50 per bag
+- Jewelry, Precious Jewelry, Imitation Jewelry: 1.9 %, 52 per bag
 
 ## Menu
 
@@ -29,6 +29,10 @@ In VISE you'll find it under Extensions, in ViceHook under Lua mods:
 - Merge bags (same as Page Down)
 - Write bag contents to the log: lists all your bags with their loot in vise.log or ViceHook.log
 - Language: English, German, French, Spanish, Italian, Portuguese (BR), Polish, Russian, Turkish, Chinese (simplified and traditional), or Auto to follow the game
+
+![Menu](Menu.png)
+
+![Message on screen](log_message.png)
 
 ## Good to know
 

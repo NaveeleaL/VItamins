@@ -5,7 +5,7 @@ Small mods for GTA VI story mode. Every mod comes in two versions, one for VISE 
 | | Mod | What it does | Download |
 |---|---|---|---|
 | <img src="Frozen%20Rivals/Frozen_Rivals_Thumbnail.png" width="260" alt="Frozen Rivals"> | **[Frozen Rivals](Frozen%20Rivals/README.md)** | Turns off your opponents in races with one key. | [1.0.0](../../releases/tag/frozen-rivals-v1.0.0) |
-| <img src="Merge%20Da%20Bags/Thumbnail.png" width="260" alt="Merge Da Bags"> | **[Merge Da Bags](Merge%20Da%20Bags/README.md)** | Combines your half-empty stash bags with one key. | [1.0.0](../../releases/tag/merge-da-bags-v1.0.0) |
+| <img src="Merge%20Da%20Bags/Thumbnail.png" width="260" alt="Merge Da Bags"> | **[Merge Da Bags](Merge%20Da%20Bags/README.md)** | Combines your half-empty stash bags with one key. | [1.0.1](../../releases/tag/merge-da-bags-v1.0.1) |
 
 All versions are on the [releases page](../../releases).
 

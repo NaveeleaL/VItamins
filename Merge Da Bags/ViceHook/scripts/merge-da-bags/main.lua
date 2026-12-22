@@ -1,4 +1,4 @@
--- Merge Da Bags 1.0.0 for ViceHook (Lua mod, GTA VI 1.0.2.1)
+-- Merge Da Bags 1.0.1 for ViceHook (Lua mod, GTA VI 1.0.2.1)
 --
 --   PAGE DOWN : puts the loot of your stash bags together.
 --
@@ -33,8 +33,9 @@ local TRANSFER_ITEM = 0x7145869C1D7EF209
 local SIZE = {
     [0x8F9D8CFA] = 0.08, -- Pills: 3 = 24 %, 4 = 32 %, 12 = 96 % and the game takes no 13th
     [0xBEFB879F] = 0.08, -- Weed: 3 = 24 %, 5 = 40 %
-    [0x961EDE90] = 0.02, -- Jewelry: 2 on top of 12 Pills = FULL
-    [0xF0C21B48] = 0.02, -- Precious Jewelry: 1 with 1 Jewelry on top of 12 narcotics = FULL
+    [0x961EDE90] = 0.019, -- Jewelry: 2 on top of 12 Pills = FULL
+    [0xF0C21B48] = 0.019, -- Precious Jewelry: 1 with 5 Jewelry = 11.4 %
+    [0x8F07F1C7] = 0.019, -- Imitation Jewelry: 18 = 34.2 %
     [0xE60D02F5] = 0.125, -- Cocaine: 7 = 87.5 %
     [0x446B2FFD] = 0.08, -- Crystal: 3 = 24 %
     [0xED5FEE9F] = 0.08, -- Ecstasy: 4 = 32 %
@@ -791,4 +792,4 @@ vh.on_frame(function()
     draw_hud()
 end)
 
-log("1.0.0 loaded")
+log("1.0.1 loaded")
