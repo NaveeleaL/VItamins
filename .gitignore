@@ -1,0 +1,9 @@
+# The zips are uploaded as releases
+*.zip
+
+# Texts for the mod sites
+Description.txt
+Installation.txt
+Short description.txt
+Tags.txt
+/*/README.txt
