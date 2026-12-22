@@ -32,7 +32,9 @@ In VISE you'll find it under Extensions, in ViceHook under Lua mods:
 
 ![Menu](Menu.png)
 
-![Message on screen](log_message.png)
+![Message after merging](merged_message.png)
+
+![Message after writing the log](log_message.png)
 
 ## Good to know
 
