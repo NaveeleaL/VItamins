@@ -1,4 +1,4 @@
--- Merge Da Bags 1.0.1 for VISE (Luau, GTA VI 1.0.2.1)
+-- Merge Da Bags 1.0.2 for VISE (Luau, GTA VI 1.0.2.1)
 --
 --   PAGE DOWN : puts the loot of your stash bags together.
 --
@@ -37,6 +37,7 @@ local SIZE = {
     [0x961EDE90] = 0.019, -- Jewelry: 2 on top of 12 Pills = FULL
     [0xF0C21B48] = 0.019, -- Precious Jewelry: 1 with 5 Jewelry = 11.4 %
     [0x8F07F1C7] = 0.019, -- Imitation Jewelry: 18 = 34.2 %
+    [0xC7E59BAC] = 0.03, -- Jewelry #2: 2 = 5.9 %
     [0xE60D02F5] = 0.125, -- Cocaine: 7 = 87.5 %
     [0x446B2FFD] = 0.08, -- Crystal: 3 = 24 %
     [0xED5FEE9F] = 0.08, -- Ecstasy: 4 = 32 %
@@ -314,10 +315,43 @@ local function log(text)
     vise.log("merge_da_bags: " .. text)
 end
 
+-- A notice of the game itself: vise.ui draws nothing while VISE runs in its frame generation safe mode. The game cuts a
+-- notice after two short lines, so a longer text gets several.
+local function notice(text)
+    local parts = { "" }
+    for word in string.gmatch(text, "%S+") do
+        local last = parts[#parts]
+        local letters = string.gsub(last .. word, "[\128-\191]", "") -- counts letters, not bytes
+        if last ~= "" and #letters > 50 then
+            parts[#parts + 1] = word
+        else
+            parts[#parts] = last == "" and word or last .. " " .. word
+        end
+    end
+    for _, part in ipairs(parts) do
+        local shown = false
+        for _, kind in ipairs({ "card", "toast", "tip" }) do
+            local ok, id = pcall(vise.gameui.notice, kind, "Merge Da Bags", part, nil, 6)
+            if ok and id then
+                shown = true
+                break
+            end
+        end
+        if not shown then
+            return false
+        end
+    end
+    return true
+end
+
 local function say(text)
-    message = text
-    message_left = 8
+    message = nil
     log(text)
+    local ok, shown = pcall(notice, text)
+    if not (ok and shown) then -- the old way, for a VISE without notices
+        message = text
+        message_left = 8
+    end
 end
 
 -- Stays on screen until the next message
@@ -800,4 +834,4 @@ vise.ui.on_hud(function()
     end
 end)
 
-log("1.0.1 loaded")
+log("1.0.2 loaded")

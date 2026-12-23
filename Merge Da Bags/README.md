@@ -2,7 +2,7 @@
 
 ![Merge Da Bags](Thumbnail.png)
 
-**[Download 1.0.1](../../../releases/tag/merge-da-bags-v1.0.1)**
+**[Download 1.0.2](../../../releases/tag/merge-da-bags-v1.0.2)**
 
 Merge Da Bags puts the loot of your stash bags together, so you don't have to drive around with four half-empty ones.
 
@@ -22,6 +22,7 @@ Press **Page Down** and the mod moves the loot you already have into as few bags
 - Cocaine: 12.5 %, 8 per bag
 - Purple Dank, Marked Bills: 5 %, 20 per bag
 - Jewelry, Precious Jewelry, Imitation Jewelry: 1.9 %, 52 per bag
+- Jewelry #2 (a more valuable kind, about $1,050 each): 3 %, 33 per bag
 
 ## Menu
 
