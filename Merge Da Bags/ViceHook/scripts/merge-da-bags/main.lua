@@ -1,4 +1,4 @@
--- Merge Da Bags 1.0.2 for ViceHook (Lua mod, GTA VI 1.0.2.1)
+-- Merge Da Bags 1.0.3 for ViceHook (Lua mod, GTA VI 1.0.2.1)
 --
 --   PAGE DOWN : puts the loot of your stash bags together.
 --
@@ -22,8 +22,10 @@ local MAX_DEPTH = 10
 local SLOTS_CHARACTER = { 0xD07C7F8D, 0xDEA71BFA } -- Jason, Lucia
 local ITEM_CHARACTER = 0x4F31C2D3
 local ITEM_WARDROBE = 0x350BCC77 -- thousands of clothes, never searched
--- There are several kinds of stash bag, so a bag is known by its place (carried, or in a trunk) and by the loot in it.
-local BAG_PLACES = { [0xADD53A2D] = true, [0x53511513] = true }
+-- There are several kinds of stash bag and of trunk (53511513, and D9F82267 in Lucia's Caracara), so a bag is anything with
+-- loot in it that a character carries or that lies somewhere in one of the player's cars.
+local ITEM_CARRIED = 0xADD53A2D
+local ITEM_CARS = 0x87C367A9
 local SLOT_LOOT = 0xE2F17C38
 -- INVENTORY::_INVENTORY_TRANSFER_ITEM. ViceHook has no name for it, so it is called by its id.
 local TRANSFER_ITEM = 0x7145869C1D7EF209
@@ -38,12 +40,15 @@ local SIZE = {
     [0x8F07F1C7] = 0.019, -- Imitation Jewelry: 18 = 34.2 %
     [0xC7E59BAC] = 0.03, -- Jewelry #2: 2 = 5.9 %
     [0xE60D02F5] = 0.125, -- Cocaine: 7 = 87.5 %
+    [0xC4068DE5] = 0.0625, -- Half Brick Cocaine: 2 with 1 Cocaine = 25 %
     [0x446B2FFD] = 0.08, -- Crystal: 3 = 24 %
     [0xED5FEE9F] = 0.08, -- Ecstasy: 4 = 32 %
     [0x0E75D177] = 0.05, -- Marked Bills: 4 = 20 %
+    [0x38AA25DF] = 0.05, -- Marked Bills #3 (from ATMs, $1800 each): 2 = 10.0 %
+    [0x4D394EFD] = 0.05, -- Marked Bills #4 ($360 each): 7 with 8 #5 = 75 %
+    [0xFAEF2A6A] = 0.05, -- Marked Bills #5 (from a safe, $180 each): 11 = 54.9 %
     [0x2344AD8C] = 0.05, -- Purple Dank: 3 with 2 Crystal = 31 %
     -- Not measured. The biggest size seen so far, so that a bag gets too empty rather than too full:
-    [0xC4068DE5] = 0.125, -- Half Brick Cocaine
     [0xD298FD10] = 0.125, -- Skimmed Brick of Cocaine
     [0xF7E34C21] = 0.125, -- Molly
     [0x849EFA14] = 0.125, -- Shrooms
@@ -654,17 +659,17 @@ local function step()
             end
             top.i = top.i + 1
             job.read = job.read + 1
-            if child and child.kids > 0 then
-                if BAG_PLACES[top.r.item] then
-                    local bag = read_bag(job.inv, child)
-                    if fault then
-                        return
-                    end
-                    if #bag.stacks > 0 then
-                        job.found[#job.found + 1] = bag
-                    end
-                elseif top.depth < MAX_DEPTH and child.item ~= ITEM_WARDROBE then
-                    job.stack[#job.stack + 1] = { r = child, i = 0, depth = top.depth + 1 }
+            if child and child.slot == SLOT_LOOT and top.bag then
+                local bag = read_bag(job.inv, top.r)
+                if fault then
+                    return
+                end
+                job.found[#job.found + 1] = bag
+                table.remove(job.stack)
+            elseif child and child.kids > 0 then
+                if top.depth < MAX_DEPTH and child.item ~= ITEM_WARDROBE then
+                    job.stack[#job.stack + 1] = { r = child, i = 0, depth = top.depth + 1,
+                        cars = top.cars or child.item == ITEM_CARS, bag = top.cars or top.r.item == ITEM_CARRIED }
                 end
             end
         end
@@ -793,4 +798,4 @@ vh.on_frame(function()
     draw_hud()
 end)
 
-log("1.0.2 loaded")
+log("1.0.3 loaded")
