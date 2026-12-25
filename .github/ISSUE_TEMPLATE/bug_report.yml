@@ -9,6 +9,7 @@ body:
       options:
         - Frozen Rivals
         - Merge Da Bags
+        - Running on Fumes
     validations:
       required: true
   - type: input

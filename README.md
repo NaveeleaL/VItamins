@@ -1,11 +1,12 @@
 # VItamins
 
-Small mods for GTA VI story mode. Every mod comes in two versions, one for VISE and one for ViceHook.
+Small mods for GTA VI story mode. Frozen Rivals and Merge Da Bags come in two versions, one for VISE and one for ViceHook. Running on Fumes is for VISE only.
 
 | | Mod | What it does | Download |
 |---|---|---|---|
 | <img src="Frozen%20Rivals/Frozen_Rivals_Thumbnail.png" width="260" alt="Frozen Rivals"> | **[Frozen Rivals](Frozen%20Rivals/README.md)** | Turns off your opponents in races with one key. | [1.0.0](../../releases/tag/frozen-rivals-v1.0.0) |
 | <img src="Merge%20Da%20Bags/Thumbnail.png" width="260" alt="Merge Da Bags"> | **[Merge Da Bags](Merge%20Da%20Bags/README.md)** | Combines your half-empty stash bags with one key. | [1.0.3](../../releases/tag/merge-da-bags-v1.0.3) |
+| <img src="Running%20on%20Fumes/Thumbnail.png" width="260" alt="Running on Fumes"> | **[Running on Fumes](Running%20on%20Fumes/README.md)** | Refuel your boats, planes and helicopters. With gas cans and map icons. VISE only. | [1.0.0](../../releases/tag/running-on-fumes-v1.0.0) |
 
 All versions are on the [releases page](../../releases).
 
@@ -13,6 +14,7 @@ All versions are on the [releases page](../../releases).
 
 - GTA VI 1.0.2.1
 - VISE 0.7.1, or ViceHook 0.16.0 or newer
+- Running on Fumes: VISE 0.9.7
 
 ## Something doesn't work?
 
