@@ -1,4 +1,4 @@
--- Merge Da Bags 1.0.3 for VISE (Luau, GTA VI 1.0.2.1)
+-- Merge Da Bags 1.0.4 for VISE (Luau, GTA VI 1.0.2.1)
 --
 --   PAGE DOWN : puts the loot of your stash bags together.
 --
@@ -45,6 +45,7 @@ local SIZE = {
     [0x446B2FFD] = 0.08, -- Crystal: 3 = 24 %
     [0xED5FEE9F] = 0.08, -- Ecstasy: 4 = 32 %
     [0x0E75D177] = 0.05, -- Marked Bills: 4 = 20 %
+    [0x20B875FC] = 0.1, -- Marked Bills #2 ($3600 each): 1 with 4 others = 30.0 %
     [0x38AA25DF] = 0.05, -- Marked Bills #3 (from ATMs, $1800 each): 2 = 10.0 %
     [0x4D394EFD] = 0.05, -- Marked Bills #4 ($360 each): 7 with 8 #5 = 75 %
     [0xFAEF2A6A] = 0.05, -- Marked Bills #5 (from a safe, $180 each): 11 = 54.9 %
@@ -839,4 +840,4 @@ vise.ui.on_hud(function()
     end
 end)
 
-log("1.0.3 loaded")
+log("1.0.4 loaded")
