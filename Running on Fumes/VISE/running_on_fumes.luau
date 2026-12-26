@@ -1,4 +1,4 @@
--- Running on Fumes 1.0.0 for VISE (Luau, GTA VI 1.0.2.1)
+-- Running on Fumes 1.0.1 for VISE (Luau, GTA VI 1.0.2.1)
 --
 --   Hold E (D-pad right) : refuel a boat or seaplane at a marina, a plane at an airfield, a helicopter at an airfield, at a helipad or
 --                          next to the pumps of a marina, sitting in it or standing next to it. Or pour a gas can into the vehicle next to you.
@@ -2140,6 +2140,42 @@ local function capture_key()
     end
 end
 
+-- The nearest vehicle within 4 m, looked up four times a second. Not GET_CLOSEST_VEHICLE: that one can crash inside the
+-- game when it is asked over and over.
+local near_v, near_next, near_told = nil, 0, false
+local function nearest_vehicle(x, y, z)
+    if now < near_next then
+        return valid(near_v) and near_v or nil
+    end
+    near_next, near_v = now + 0.25, nil
+    if failed["ITEMSETS::DESTROY_ITEMSET"] then
+        return nil -- sets would pile up
+    end
+    local set = N("ITEMSETS::CREATE_ITEMSET", "b->i32", true)
+    if not set or set == 0 or set == -1 then
+        return nil
+    end
+    N("ENTITY::_GET_ENTITIES_NEAR_POINT", "v3,f32,i32,i32->i32", x, y, z, 4.0, set, 2) -- 2 = vehicles
+    local best = 4.0
+    for i = 0, math.min(N("ITEMSETS::GET_ITEMSET_SIZE", "i32->i32", set) or 0, 64) - 1 do
+        local item = N("ITEMSETS::GET_INDEXED_ITEM_IN_ITEMSET", "i32,i32->i32", i, set)
+        local v = item and N("MISC::_GET_VEHICLE_FROM_INDEXED_ITEM", "i32->h", item)
+        if valid(v) then
+            local vx, vy, vz = position(v)
+            local far = vx and math.sqrt((vx - x) ^ 2 + (vy - y) ^ 2 + (vz - z) ^ 2)
+            if far and far <= best then
+                near_v, best = v, far
+            end
+        end
+    end
+    N("ITEMSETS::DESTROY_ITEMSET", "i32->", set)
+    if near_v and not near_told then
+        near_told = true
+        log(string.format("vehicle search works, nearest %.1f m away", best))
+    end
+    return near_v
+end
+
 local pump_timer = 0
 local function update(dt)
     box = nil
@@ -2184,8 +2220,7 @@ local function update(dt)
     end
     local can = not inside and can_in_hand(ped) or nil
     if can and not target then
-        local near = N("VEHICLE::GET_CLOSEST_VEHICLE", "v3,f32,u64,i32->h", x, y, z, 4.0, 0, 70)
-        target = valid(near) and near or nil
+        target = nearest_vehicle(x, y, z)
     end
 
     place_timer = place_timer - dt
@@ -2351,4 +2386,4 @@ vise.on_unload(function()
 end)
 
 load_learned()
-log("1.0.0 loaded")
+log("1.0.1 loaded")

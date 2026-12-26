@@ -2,7 +2,7 @@
 
 ![Running on Fumes](Thumbnail.png)
 
-**[Download 1.0.0](../../../releases/tag/running-on-fumes-v1.0.0)**
+**[Download 1.0.1](../../../releases/tag/running-on-fumes-v1.0.1)**
 
 In GTA VI you can fill up your car, but not your boat, plane or helicopter. Running on Fumes adds that: 23 marinas, 12 airfields and 44 helipads all over Leonida where you can refuel, plus gas cans you can buy, refill and pour into any vehicle.
 
@@ -58,6 +58,7 @@ In GTA VI you can fill up your car, but not your boat, plane or helicopter. Runn
 ## Good to know
 
 - Story mode only. Save your game before you use it for the first time.
+- Updating from an older version: close the game and replace `running_on_fumes.luau`. Your settings are kept.
 - A seaplane counts as a normal plane on the map until it has touched the water once.
 - If you filter the map by gas stations, you only see the ones from the game.
 - You can't buy gas cans while you're wanted.
