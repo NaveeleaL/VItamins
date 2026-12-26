@@ -2,7 +2,7 @@
 
 ![Merge Da Bags](Thumbnail.png)
 
-**[Download 1.0.4](../../../releases/tag/merge-da-bags-v1.0.4)**
+**[Download 1.0.5](../../../releases/tag/merge-da-bags-v1.0.5)**
 
 Merge Da Bags puts the loot of your stash bags together, so you don't have to drive around with four half-empty ones.
 
@@ -11,12 +11,13 @@ Press **Page Down** and the mod moves the loot you already have into as few bags
 ## How it works
 
 - Works for bags in the trunk of your own car and for bags your character is carrying. Only bags in the same place are merged, so nothing jumps from your back into the trunk.
+- Also works for bags in trailers, for example from my mod [Hitch Your Stash](../Hitch%20Your%20Stash/README.md). Stand within 12 m of the trailer and carry no more than one bag, otherwise emptied bags stay in it until next time. VISE version only.
 - Bags are filled as far as possible, even if that means mixing different kinds of loot.
-- The mod knows how much space each kind takes and stops before a bag gets too full. If the game itself has put too much into a bag, the mod leaves it that way.
+- The mod asks the game how much space each kind of loot takes and stops before a bag gets too full. If the game itself has put too much into a bag, the mod leaves it that way.
 - After merging it counts everything again. If the amount of loot has changed, you get a warning on screen.
 - No loot is created and nothing is sold. It only moves what you already have.
 
-## Space per item (read off the capacity bar in the game)
+## Space per item (without other mods)
 
 - Pills, Weed, Crystal, Ecstasy: 8 %, 12 per bag
 - Cocaine: 12.5 %, 8 per bag
@@ -44,9 +45,10 @@ In VISE you'll find it under Extensions, in ViceHook under Lua mods:
 
 - Save your game before you use it for the first time.
 - Bags in cars that don't belong to you are not found.
-- I haven't come across every kind of loot yet. A few rarer drugs are counted with a cautious 12.5 %, so a bag may stay a bit emptier than it could be. Loot the mod can't judge at all is left alone and its name is shown on screen. If you find some, [open an issue](../../../issues/new?template=new_loot.yml) with a screenshot of the capacity bar, and I'll add it.
+- Mods that make your bags bigger, like Stash Bag Capacity or Increased Stash Bag Size: they change the loot sizes in the game, so Merge Da Bags should adapt to them by itself. I haven't tested them together yet, so tell me if something doesn't fit.
+- Loot the game gives no size for is left alone and its name is shown on screen. If you find some, [open an issue](../../../issues/new?template=new_loot.yml) with a screenshot of the capacity bar, and I'll add it.
 - Tested in story mode with Lucia, using the VISE version. Jason should work the same way, but I haven't tried it yet.
-- The ViceHook version does exactly the same, but I haven't been able to test it in the game myself. Feedback is welcome.
+- Apart from trailers, the ViceHook version does the same, but I haven't been able to test it in the game myself. Feedback is welcome.
 
 ## Installation
 
@@ -63,4 +65,4 @@ Install **one** of the two versions, the one for the mod loader you use.
 
 ## Credits
 
-Maxello1's Stash Bag addon and [Kerosene](https://github.com/ACDevkit/Kerosene) by ACDevkit (MIT) for the layout of the inventory and most of the item names.
+Maxello1's Stash Bag addon and [Kerosene](https://github.com/ACDevkit/Kerosene) by ACDevkit (MIT) for the layout of the inventory and most of the item names. [Stash Bag Capacity](https://github.com/gw1337x/pengvin-stash-bag) by gw1337x (MIT) showed me where the game looks up the loot sizes.

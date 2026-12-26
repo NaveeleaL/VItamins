@@ -1,10 +1,10 @@
--- Merge Da Bags 1.0.4 for VISE (Luau, GTA VI 1.0.2.1)
+-- Merge Da Bags 1.0.5 for VISE (Luau, GTA VI 1.0.2.1)
 --
 --   PAGE DOWN : puts the loot of your stash bags together.
 --
 -- Also in the VISE menu under Extensions. Only bags in the same place are merged: in the same trunk, or carried by the
--- same character. A bag is filled until nothing more fits, the rest stays where it is. The game itself removes a bag
--- that gets empty. Loot whose size is not known (see SIZE) is left alone.
+-- same character. Trailers near the player count as trunks too (for Hitch Your Stash). A bag is filled until nothing more fits, the rest stays where it is. The game itself removes a bag
+-- that gets empty, only in a trailer the mod has to do it. Loot whose size is not known is left alone.
 --
 -- Install: copy this file to the "scripts" folder of VISE. Needs scripts/lib/menu_bridge.luau (part of VISE).
 --
@@ -31,9 +31,29 @@ local ITEM_CARRIED = 0xADD53A2D
 local ITEM_CARS = 0x87C367A9
 local SLOT_LOOT = 0xE2F17C38
 
--- Share of a bag that one unit takes. The game does not refuse too much loot, so this script has to count.
--- Read off the capacity bar; a kind that is not in this list is never merged.
-local SIZE = {
+-- A trailer has an inventory of its own, apart from the player's. Only these models near the player are looked at.
+local TRAILERS = { "quadtrailer", "trailersmall", "trailerbox", "trailerfood", "trailerlivestock" }
+local NEAR = 12 -- metres
+local SLOT_TRUNK = 0x23C538BE
+local SLOT_HOLDER = 0x5E21B84F -- holds the two bags a character carries
+local CARRY_SLOTS = { 0x2A0DE6F6, 0x42ED18B0 }
+local BAG_ITEMS = { [0x0F8B3AA4] = true, [0x8C703474] = true } -- the stash bags seen so far, for bags with nothing in them
+-- The four places the game itself knows in a trailer. Only bags there put the trailer on the map, so they are filled first.
+local FIRST_PLACES = { [0x334BDC73] = true, [0x4161789E] = true, [0x487186BE] = true, [0x56FC23D3] = true }
+
+-- How the game itself counts: every kind of loot carries one of these 19 size tags, and a bag holds 100000. The mod asks the
+-- game for the tag each time, so it also gets the changed sizes when another mod makes the loot smaller.
+local BAG_UNITS = 100000
+local SIZE_TAGS = {
+    { 0x58229D71, 100 }, { 0xC4836E43, 130 }, { 0xA26A31FF, 200 }, { 0x3ECCEAC2, 400 }, { 0x8D2B51EB, 1000 },
+    { 0x3F31C960, 1900 }, { 0xA2497C27, 2000 }, { 0x341B1FCC, 3000 }, { 0x57ADE6F1, 5000 }, { 0x645834EA, 6250 },
+    { 0xE8B60903, 8000 }, { 0x244693E3, 8500 }, { 0x3EB51C2C, 8333 }, { 0x907E0278, 10000 }, { 0x69C14280, 12500 },
+    { 0x1CCC1B16, 15000 }, { 0x598C1565, 20000 }, { 0xC53769A2, 30000 }, { 0xC656D24C, 100000 },
+}
+local STACK_LIMIT = 99 -- of one kind per bag, when the game does not tell
+
+-- Only used when the game does not answer. Read off the capacity bar of the unchanged game.
+local MEASURED = {
     [0x8F9D8CFA] = 0.08, -- Pills: 3 = 24 %, 4 = 32 %, 12 = 96 % and the game takes no 13th
     [0xBEFB879F] = 0.08, -- Weed: 3 = 24 %, 5 = 40 %
     [0x961EDE90] = 0.019, -- Jewelry: 2 on top of 12 Pills = FULL
@@ -303,6 +323,9 @@ local GAME_LANGUAGES = {
 -- lists above stop after the menu texts.
 local HUD_ENGLISH = { ["zh-CN"] = true, ["zh-TW"] = true }
 
+local SIZE, LIMIT = {}, {} -- by item, see read_sizes()
+local asks = true -- false: the game did not answer, MEASURED is used
+local trailers_ok = true -- false: a call for the trailers failed, the mod goes on without them
 local job = nil -- a search through the inventory that is running
 local plan = nil -- moves still to be sent, then the check
 local fault = false -- a native failed: the mod stays off until it is reloaded
@@ -459,7 +482,85 @@ local function read_bag(inv, bag)
             stacks[#stacks + 1] = loot
         end
     end
-    return { r = bag, stacks = stacks }
+    return { r = bag, stacks = stacks, inv = inv }
+end
+
+-- Like N, but a failure only ends the search for trailers: see near_trailers()
+local function C(name, sig, ...)
+    return vise.native.call(name, sig, ...)
+end
+
+local function model_text(value)
+    if type(value) == "number" then
+        value = string.format("0x%016X", value)
+    end
+    return string.upper(tostring(value))
+end
+
+local function trailer_inventory(h)
+    if not vise.native.handle_valid(h) or C("ENTITY::DOES_ENTITY_EXIST", "h->b", h) ~= true then
+        return nil
+    end
+    local inv = C("INVENTORY::_INVENTORY_GET_INVENTORY_ID_FROM_VEHICLE", "h->i32", h)
+    return inv and inv ~= 0 and inv ~= -1 and inv or nil
+end
+
+-- Not GET_CLOSEST_VEHICLE: that one can crash inside the game.
+local function search_trailers(ped, own)
+    local names = {}
+    for _, name in ipairs(TRAILERS) do
+        names[model_text(vise.mm3_64(name))] = name
+    end
+    local x, y, z = C("ENTITY::GET_ENTITY_COORDS", "h,b->v3", ped, true)
+    local set = C("ITEMSETS::CREATE_ITEMSET", "b->i32", true)
+    if not set or set == 0 or set == -1 then
+        return {}
+    end
+    C("ENTITY::_GET_ENTITIES_NEAR_POINT", "v3,f32,i32,i32->i32", x, y, z, NEAR, set, 2) -- 2 = vehicles
+    local near = {}
+    for i = 0, math.min(C("ITEMSETS::GET_ITEMSET_SIZE", "i32->i32", set) or 0, 64) - 1 do
+        local item = C("ITEMSETS::GET_INDEXED_ITEM_IN_ITEMSET", "i32,i32->i32", i, set)
+        near[#near + 1] = item and C("MISC::_GET_VEHICLE_FROM_INDEXED_ITEM", "i32->h", item) or nil
+    end
+    C("ITEMSETS::DESTROY_ITEMSET", "i32->", set)
+    local list, seen = {}, { [own] = true }
+    for _, h in ipairs(near) do
+        local inv = trailer_inventory(h)
+        local name = inv and not seen[inv] and names[model_text(C("ENTITY::GET_ENTITY_MODEL", "h->u64", h))]
+        if name then
+            seen[inv] = true
+            local tops, known = {}, {}
+            for at = 0, 3 do
+                local out = buffer.create(32)
+                if C("INVENTORY::_INVENTORY_FIND_GUID_AT_SLOT", "i32,i32,buf->b", inv, at, out) == true
+                    and not guid_empty(out, 0) and not known[guid_text(out, 0)] then
+                    known[guid_text(out, 0)] = true
+                    tops[#tops + 1] = out
+                end
+            end
+            list[#list + 1] = { h = h, inv = inv, name = name, tops = tops }
+        end
+    end
+    return list
+end
+
+local function near_trailers(ped, own)
+    if not trailers_ok then
+        return {}
+    end
+    local ok, list = pcall(search_trailers, ped, own)
+    if not ok then
+        trailers_ok = false
+        log("going on without trailers: " .. string.sub(tostring(list), 1, 150))
+        return {}
+    end
+    return list
+end
+
+-- False when the trailer is no longer there, or no longer the same one
+local function still_there(trailer)
+    local ok, inv = pcall(trailer_inventory, trailer.h)
+    return ok and inv == trailer.inv
 end
 
 -- Finds the root of the inventory; step() then reads the whole tree in small portions.
@@ -493,10 +594,76 @@ local function start(mode)
         say(HUD.failed)
         return
     end
-    job = { mode = mode, found = {}, inv = inv, stack = { { r = root, i = 0, depth = 0 } }, read = 0 }
+    -- The check looks into the same trailers as the search before, wherever they are now.
+    local trailers = mode == "check" and plan.trailers or near_trailers(ped, inv)
+    local stack = {}
+    for _, trailer in ipairs(trailers) do
+        trailer.gone = not still_there(trailer)
+        local tops = 0
+        for _, guid in ipairs(trailer.gone and {} or trailer.tops) do
+            local top = read_record(trailer.inv, guid)
+            if top then
+                tops = tops + 1
+                stack[#stack + 1] = { r = top, i = 0, depth = 0, inv = trailer.inv, trailer = trailer }
+            end
+        end
+        trailer.gone = tops == 0
+    end
+    if fault then
+        return
+    end
+    stack[#stack + 1] = { r = root, i = 0, depth = 0, inv = inv } -- the last one is read first
+    job = { mode = mode, found = {}, seen = {}, trailers = trailers, stack = stack, read = 0 }
     if mode ~= "check" then
         busy(HUD.searching)
     end
+end
+
+-- Share of a bag that one unit takes right now, or nil when the game does not say
+local tag_list = nil
+local function ask_size(item)
+    if not asks then
+        return nil
+    end
+    if not tag_list then
+        tag_list = buffer.create(#SIZE_TAGS * 4)
+        for i, entry in ipairs(SIZE_TAGS) do
+            buffer.writeu32(tag_list, (i - 1) * 4, entry[1])
+        end
+    end
+    local out = buffer.create(16)
+    local ok, hit = pcall(vise.native.call, "ITEMDATABASE::_ITEMDATABASE_DOES_ITEM_HAVE_ANY_TAG", "u32,buf,i32,buf,u32->b",
+        item, tag_list, #SIZE_TAGS, out, 0)
+    if not ok then
+        asks = false
+        log("the game does not tell the loot sizes: " .. string.sub(tostring(hit), 1, 120))
+        return nil
+    end
+    local entry = hit == true and SIZE_TAGS[buffer.readu32(out, 0) + 1]
+    return entry and entry[2] / BAG_UNITS or nil
+end
+
+local function ask_limit(item)
+    local ok, count = pcall(vise.native.call, "ITEMDATABASE::_ITEMDATABASE_GET_ITEM_MAX_COUNT_IN_SLOT", "u32,u32,u32->i32",
+        item, SLOT_LOOT, 0)
+    return ok and type(count) == "number" and count > 0 and count or STACK_LIMIT
+end
+
+-- For everything that was found, asked again on every search: such mods can be switched while the game runs.
+local function read_sizes(found)
+    SIZE, LIMIT = {}, {}
+    local kinds, told = 0, 0
+    for _, bag in ipairs(found) do
+        for _, loot in ipairs(bag.stacks) do
+            if LIMIT[loot.item] == nil then
+                local size = ask_size(loot.item)
+                kinds, told = kinds + 1, told + (size and 1 or 0)
+                SIZE[loot.item] = size or MEASURED[loot.item]
+                LIMIT[loot.item] = ask_limit(loot.item)
+            end
+        end
+    end
+    log(string.format("loot sizes: %d of %d kinds from the game", told, kinds))
 end
 
 -- item -> units, over all bags
@@ -543,16 +710,21 @@ local function plan_merge(found)
         -- Fullest bag first: it gets filled up from the emptiest one.
         local bags = {}
         for order, bag in ipairs(group) do
-            local left = {}
+            local left, count = {}, {}
             for i, loot in ipairs(bag.stacks) do
                 left[i] = loot.quantity
+                count[loot.item] = (count[loot.item] or 0) + loot.quantity
                 if not SIZE[loot.item] then
                     unknown = NAMES[loot.item] or hex(loot.item)
                 end
             end
-            bags[#bags + 1] = { bag = bag, left = left, fill = fill(bag), order = order }
+            bags[#bags + 1] = { bag = bag, left = left, count = count, fill = fill(bag), order = order }
         end
         table.sort(bags, function(x, y)
+            local px, py = x.bag.trailer and FIRST_PLACES[x.bag.r.slot], y.bag.trailer and FIRST_PLACES[y.bag.r.slot]
+            if px ~= py then
+                return px == true
+            end
             local fx, fy = x.fill or -1, y.fill or -1
             if fx ~= fy then
                 return fx > fy
@@ -567,11 +739,14 @@ local function plan_merge(found)
                     for i, loot in ipairs(source.bag.stacks) do
                         local size = SIZE[loot.item]
                         if size and source.left[i] > 0 then
-                            local n = math.min(source.left[i], math.floor((1 - target.fill) / size + 0.000001))
+                            local has = target.count[loot.item] or 0
+                            local n = math.min(source.left[i], math.floor((1 - target.fill) / size + 0.000001),
+                                LIMIT[loot.item] - has)
                             if n > 0 then
                                 moves[#moves + 1] = { loot = loot, n = n, from = source.bag, to = target.bag }
                                 source.left[i] = source.left[i] - n
                                 target.fill = target.fill + n * size
+                                target.count[loot.item] = has + n
                                 if source.fill then
                                     source.fill = source.fill - n * size
                                 end
@@ -593,7 +768,25 @@ local function plan_merge(found)
     return moves, unknown and string.format(HUD.partial, unknown) or nil
 end
 
-local function send(inv, m)
+-- Units of one kind in a bag as it is now, 0 when the bag is gone
+local function units_in(inv, guid, item)
+    local bag, sum = read_record(inv, guid), 0
+    for _, loot in ipairs(bag and read_bag(inv, bag).stacks or {}) do
+        sum = sum + (loot.item == item and loot.quantity or 0)
+    end
+    return sum
+end
+
+local function units_of(m)
+    return units_in(m.from.inv, m.from.r.guid, m.loot.item) + units_in(m.to.inv, m.to.r.guid, m.loot.item)
+end
+
+local function send(m)
+    local inv = m.from.inv
+    if m.from.trailer and not still_there(m.from.trailer) then
+        log("the trailer is gone, rest skipped")
+        return false
+    end
     -- Look again right before the call: both records must still be what the search saw.
     local now, target = read_record(inv, m.loot.guid), read_record(inv, m.to.r.guid)
     if fault then
@@ -605,6 +798,10 @@ local function send(inv, m)
         log("the bags changed in between, rest skipped")
         return false
     end
+    m.units = m.from.trailer and units_of(m) or nil
+    if fault then
+        return false
+    end
     -- (from inventory, to inventory, loot GUID, quantity, target bag GUID, slot, 16 bytes result)
     local out = buffer.create(32)
     local ok = N("INVENTORY::_INVENTORY_TRANSFER_ITEM", "i32,i32,buf,i64,buf,u32,buf->b",
@@ -613,41 +810,237 @@ local function send(inv, m)
     return ok == true
 end
 
+-- In a trailer the game keeps a bag that got empty, and it refuses all three calls for removing one. In the player's own
+-- inventory it removes a bag by itself at the moment the last piece leaves it. So an empty bag goes to the player for a
+-- moment, one piece of loot goes into it and back out again.
+
+local function transfer(from_inv, guid, to_inv, target, slot)
+    local where = buffer.create(32) -- target record and slot
+    buffer.copy(where, 0, target, 0, 16)
+    buffer.writeu32(where, 16, slot)
+    return C("INVENTORY::_INVENTORY_TRANSFER_ITEM", "i32,i32,buf,i64,buf,u32,buf->b", from_inv, to_inv, guid, 1, where, slot,
+        buffer.create(32)) == true
+end
+
+-- The two places on the player: { inv, guid, bags = { slot = record } }, or nil
+local function carried()
+    local ped = C("PLAYER::PLAYER_PED_ID", "->h")
+    local inv = vise.native.handle_valid(ped) and C("INVENTORY::_INVENTORY_GET_INVENTORY_ID_FROM_PED", "h->i32", ped)
+    if not inv or inv == 0 or inv == -1 then
+        return nil
+    end
+    for at = 0, 3 do
+        local top, out = buffer.create(32), buffer.create(256)
+        if C("INVENTORY::_INVENTORY_FIND_GUID_AT_SLOT", "i32,i32,buf->b", inv, at, top) == true and not guid_empty(top, 0)
+            and (C("INVENTORY::INVENTORY_GET_CHILDREN_IN_SLOT_COUNT", "i32,buf,u32->i32", inv, top, SLOT_HOLDER) or 0) > 0
+            and C("INVENTORY::_INVENTORY_GET_CHILDREN_IN_SLOT_ITEM", "i32,buf,u32,i32,buf->b", inv, top, SLOT_HOLDER, 0, out) == true then
+            local holder = read_record(inv, guid_copy(out, 0))
+            local me = holder and { inv = inv, guid = holder.guid, bags = {} }
+            for i = 0, (me and holder.kids or 0) - 1 do
+                local kid = read_child(inv, holder.guid, i)
+                if kid then
+                    me.bags[kid.slot] = kid
+                end
+            end
+            return me
+        end
+    end
+    return nil
+end
+
+-- What is in a trailer now: its empty bags, the taken places, the units of loot, and the bag that can lend a piece: one that
+-- does not get empty by it and is not too full to take the piece back.
+local function look_into(trailer)
+    local look = { empty = {}, used = {}, units = 0 }
+    local trunk = trailer.trunk and still_there(trailer) and read_record(trailer.inv, trailer.trunk)
+    for i = 0, (trunk and trunk.kids or 0) - 1 do
+        local kid = read_child(trailer.inv, trailer.trunk, i)
+        if kid then
+            look.used[kid.slot] = true
+            local bag, units, piece = read_bag(trailer.inv, kid), 0, nil
+            for _, loot in ipairs(bag.stacks) do
+                units = units + loot.quantity
+                piece = (not piece or loot.quantity > piece.quantity) and loot or piece
+            end
+            local f = fill(bag)
+            if piece and units >= 2 and f and f <= 1.000001 and (not look.lender or f < look.lender.fill) then
+                look.lender = { bag = kid, piece = piece, fill = f }
+            end
+            look.units = look.units + units
+            if kid.kids == 0 and BAG_ITEMS[kid.item] then
+                look.empty[#look.empty + 1] = kid
+            end
+        end
+    end
+    return look
+end
+
+-- The next empty bag that can be removed now, or nil
+local function next_empty(trailers)
+    for _, trailer in ipairs(trailers) do
+        local look = look_into(trailer)
+        if look.empty[1] and look.lender then
+            local me = carried()
+            for _, slot in ipairs(CARRY_SLOTS) do
+                if me and not me.bags[slot] then
+                    return { trailer = trailer, look = look, bag = look.empty[1], slot = slot, step = "take", time = 0 }
+                end
+            end
+            log("empty bags stay in the trailer: " .. (me and "no free place on the player" or "the player's bags could not be read"))
+            return nil
+        end
+    end
+    return nil
+end
+
+-- One step, called again every WAIT_AFTER_MOVE. Goes on as soon as the game shows the last step done. Returns "wait", "done"
+-- or "failed".
+local function tidy_step(e)
+    local trailer, lender = e.trailer, e.look.lender
+    if e.step == "take" then
+        e.step = "lend"
+        return transfer(trailer.inv, e.bag.guid, carried().inv, carried().guid, e.slot) and "wait" or "failed"
+    end
+    local me = carried()
+    local mine = me and me.bags[e.slot]
+    local stacks = mine and read_bag(me.inv, mine).stacks or {}
+    e.time = e.time + 1
+    if not me or not still_there(trailer) or mine and mine.item ~= e.bag.item then
+        return "failed"
+    elseif e.step == "lend" and mine and mine.kids == 0 then
+        e.step, e.time = "return", 0
+        return transfer(trailer.inv, lender.piece.guid, me.inv, mine.guid, SLOT_LOOT) and "wait" or "back"
+    elseif e.step == "return" and #stacks == 1 and stacks[1].item == lender.piece.item and stacks[1].quantity == 1 then
+        e.step, e.time = "gone", 0
+        return transfer(me.inv, stacks[1].guid, trailer.inv, lender.bag.guid, SLOT_LOOT) and "wait" or "back"
+    elseif e.step == "gone" and not mine then
+        local units = look_into(trailer).units
+        if units == e.look.units then
+            return "done"
+        end
+    end
+    return e.time < 10 and "wait" or mine and "back" or "failed"
+end
+
+-- The bag goes back into the trailer, with the piece if that is still in it.
+local function put_back(e)
+    local me, look = carried(), look_into(e.trailer)
+    local mine = me and me.bags[e.slot]
+    if not mine or mine.item ~= e.bag.item or #read_bag(me.inv, mine).stacks > 1 then
+        return
+    end
+    local slot = e.bag.slot
+    for first in pairs(FIRST_PLACES) do
+        slot = not look.used[first] and first or slot
+    end
+    log("the bag goes back into the trailer: " .. tostring(transfer(me.inv, mine.guid, e.trailer.inv, e.trailer.trunk, slot)))
+end
+
+-- True when nothing is left to do
+local function tidy()
+    if plan.tidied or not trailers_ok then
+        return true
+    end
+    local ok, how = pcall(function()
+        local e = plan.empty or next_empty(plan.trailers)
+        plan.empty = e
+        if not e then
+            return "end"
+        end
+        local result = tidy_step(e)
+        if result == "done" then
+            plan.empty = nil
+            plan.cleared = plan.cleared + 1
+        elseif result ~= "wait" then
+            log("an empty bag could not be removed, step " .. e.step)
+            if result == "back" then
+                put_back(e)
+            end
+            return "end"
+        end
+        return result
+    end)
+    if not ok then
+        trailers_ok = false
+        log("going on without trailers: " .. string.sub(tostring(how), 1, 150))
+    end
+    plan.tidied = not ok or how == "end"
+    if plan.tidied and plan.cleared > 0 then
+        log(string.format("empty bags removed from trailers: %d", plan.cleared))
+    end
+    return false
+end
+
 local function check(found)
     local p = plan
     plan = nil
-    local now = totals(found)
+    -- A trailer that is gone took its bags along: they are not missing, but nobody can count them either.
+    local before, unseen = {}, false
+    for _, bag in ipairs(p.found) do
+        if not (bag.trailer and bag.trailer.gone) then
+            before[#before + 1] = bag
+        end
+    end
+    for i = 1, p.i - 1 do
+        local trailer = p.moves[i].from.trailer
+        unseen = unseen or trailer ~= nil and trailer.gone
+    end
+    local was, now = p.totals, totals(found)
+    if #before < #p.found then
+        was = {}
+        for item in pairs(p.totals) do
+            was[item] = 0
+        end
+        for item, n in pairs(totals(before)) do
+            was[item] = n
+        end
+    end
     local same = true
-    for item, n in pairs(p.totals) do
-        if now[item] ~= n then
+    for item, n in pairs(was) do
+        if (now[item] or 0) ~= n then
             same = false
             log(string.format("%s: %.0f before, %.0f now", label(item), n, now[item] or 0))
         end
     end
     for item in pairs(now) do
-        same = same and p.totals[item] ~= nil
+        same = same and was[item] ~= nil
     end
     if not same then
         say(HUD.changed)
+    elseif unseen then
+        log("the trailer is gone, its bags could not be counted again")
+        say(HUD.failed)
     elseif p.stopped then
         say(HUD.stopped)
     else
-        say(p.text or string.format(HUD.merged, p.bags - #found))
+        -- In a trailer a bag is free only when it is really gone.
+        local freed = p.cleared
+        for _, bag in ipairs(before) do
+            freed = freed + (bag.trailer and 0 or 1)
+        end
+        for _, bag in ipairs(found) do
+            freed = freed - (bag.trailer and 0 or 1)
+        end
+        freed = math.max(freed, 0) -- a bag that could not go back counts as carried now
+        say(p.text or freed == 0 and p.none or string.format(HUD.merged, freed))
     end
 end
 
--- For kinds of loot that are not in SIZE yet: contents from here, share of the bag from the capacity bar.
+-- For questions about a bag: its contents and the sizes the mod counts with
 local function list_bags(found)
     local function add(text)
         listing[#listing + 1] = text
     end
     for _, group in ipairs(groups(found)) do
-        add("bags in one place: " .. tostring(#group))
+        local trailer = group[1].trailer
+        add("bags in one place: " .. tostring(#group) .. (trailer and " (" .. trailer.name .. ")" or ""))
         for _, bag in ipairs(group) do
             local f = fill(bag)
             add("  bag " .. bag.r.id .. ", " .. (f and string.format("about %.1f %% full", f * 100) or "holds loot of unknown size"))
             for _, loot in ipairs(bag.stacks) do
-                add(string.format("    %.0fx %s", loot.quantity, label(loot.item)))
+                local size = SIZE[loot.item]
+                add(string.format("    %.0fx %s", loot.quantity, label(loot.item))
+                    .. (size and string.format(" (%.2f %% each, up to %.0f)", size * 100, LIMIT[loot.item]) or ""))
             end
         end
     end
@@ -663,14 +1056,23 @@ local function finish()
     elseif done.mode == "check" then
         check(done.found)
     elseif done.mode == "list" then
+        read_sizes(done.found)
         list_bags(done.found)
     else
+        read_sizes(done.found)
         local moves, text = plan_merge(done.found)
+        local none = nil
         if not moves then
-            say(text)
-            return
+            local ok, empty = pcall(next_empty, trailers_ok and done.trailers or {})
+            if fault then
+                return
+            elseif not ok or not empty then
+                say(text)
+                return
+            end
+            moves, none, text = {}, text, nil -- nothing to merge, but empty bags to remove
         end
-        plan = { inv = done.inv, moves = moves, text = text, totals = totals(done.found), bags = #done.found, i = 1, wait = 0 }
+        plan = { moves = moves, text = text, none = none, cleared = 0, found = done.found, trailers = done.trailers, totals = totals(done.found), i = 1, wait = 0 }
         busy(HUD.moving)
     end
 end
@@ -682,26 +1084,34 @@ local function step()
             finish()
             return
         end
+        if top.trailer and top.r.slot == SLOT_TRUNK then
+            top.trailer.trunk = top.r.guid
+        end
         if top.i >= top.r.kids then
             table.remove(job.stack)
         else
-            local child = read_child(job.inv, top.r.guid, top.i)
+            local child = read_child(top.inv, top.r.guid, top.i)
             if fault then
                 return
             end
             top.i = top.i + 1
             job.read = job.read + 1
             if child and child.slot == SLOT_LOOT and top.bag then
-                local bag = read_bag(job.inv, top.r)
+                local bag = read_bag(top.inv, top.r)
                 if fault then
                     return
                 end
-                job.found[#job.found + 1] = bag
+                bag.trailer = top.trailer
+                if not job.seen[bag.r.id] then -- a trailer of the player's own could turn up twice
+                    job.seen[bag.r.id] = true
+                    job.found[#job.found + 1] = bag
+                end
                 table.remove(job.stack)
             elseif child and child.kids > 0 then
                 if top.depth < MAX_DEPTH and child.item ~= ITEM_WARDROBE then
-                    job.stack[#job.stack + 1] = { r = child, i = 0, depth = top.depth + 1,
-                        cars = top.cars or child.item == ITEM_CARS, bag = top.cars or top.r.item == ITEM_CARRIED }
+                    job.stack[#job.stack + 1] = { r = child, i = 0, depth = top.depth + 1, inv = top.inv, trailer = top.trailer,
+                        cars = top.cars or child.item == ITEM_CARS,
+                        bag = top.cars or top.r.item == ITEM_CARRIED or (top.trailer ~= nil and top.r.slot == SLOT_TRUNK) }
                 end
             end
         end
@@ -714,15 +1124,34 @@ local function work_off(dt)
     if plan.wait > 0 then
         return
     end
+    -- In a trailer each move is counted before the next one: should the game ever lose something there, it stays at one.
+    local last = plan.moves[plan.i - 1]
+    if last and last.units and not plan.stopped then
+        local units = still_there(last.from.trailer) and units_of(last)
+        if fault then
+            return
+        end
+        if units ~= last.units then
+            log(string.format("%s: %.0f before the move, %s now, rest skipped", label(last.loot.item), last.units, tostring(units)))
+            plan.stopped = true
+        end
+        last.units = nil
+    end
     local m = plan.moves[plan.i]
     if m and not plan.stopped then
-        local ok = send(plan.inv, m)
+        local ok = send(m)
         if fault then
             return
         end
         plan.stopped = not ok
         plan.i = plan.i + 1
         plan.wait = (plan.stopped or plan.i > #plan.moves) and WAIT_BEFORE_CHECK or WAIT_AFTER_MOVE
+        return
+    end
+    if not plan.stopped and not tidy() then
+        if not fault then
+            plan.wait = plan.tidied and WAIT_BEFORE_CHECK or WAIT_AFTER_MOVE
+        end
         return
     end
     start("check")
@@ -840,4 +1269,4 @@ vise.ui.on_hud(function()
     end
 end)
 
-log("1.0.4 loaded")
+log("1.0.5 loaded")

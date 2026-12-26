@@ -1,10 +1,10 @@
--- Merge Da Bags 1.0.4 for ViceHook (Lua mod, GTA VI 1.0.2.1)
+-- Merge Da Bags 1.0.5 for ViceHook (Lua mod, GTA VI 1.0.2.1)
 --
 --   PAGE DOWN : puts the loot of your stash bags together.
 --
 -- Also in ViceMenu under Lua mods. Only bags in the same place are merged: in the same trunk, or carried by the
 -- same character. A bag is filled until nothing more fits, the rest stays where it is. The game itself removes a bag
--- that gets empty. Loot whose size is not known (see SIZE) is left alone.
+-- that gets empty. Loot whose size is not known is left alone.
 --
 -- Install: unzip into the mods folder, so that this is scripts\merge-da-bags\main.lua. Needs ViceHook 0.16.0.
 --
@@ -29,10 +29,22 @@ local ITEM_CARS = 0x87C367A9
 local SLOT_LOOT = 0xE2F17C38
 -- INVENTORY::_INVENTORY_TRANSFER_ITEM. ViceHook has no name for it, so it is called by its id.
 local TRANSFER_ITEM = 0x7145869C1D7EF209
+local ITEM_HAS_ANY_TAG = 0x3B4847F6025E2FB2 -- ITEMDATABASE::_ITEMDATABASE_DOES_ITEM_HAVE_ANY_TAG
+local ITEM_MAX_COUNT = 0x1D895AB517F1AF41 -- ITEMDATABASE::_ITEMDATABASE_GET_ITEM_MAX_COUNT_IN_SLOT
 
--- Share of a bag that one unit takes. The game does not refuse too much loot, so this script has to count.
--- Read off the capacity bar; a kind that is not in this list is never merged.
-local SIZE = {
+-- How the game itself counts: every kind of loot carries one of these 19 size tags, and a bag holds 100000. The mod asks the
+-- game for the tag each time, so it also gets the changed sizes when another mod makes the loot smaller.
+local BAG_UNITS = 100000
+local SIZE_TAGS = {
+    { 0x58229D71, 100 }, { 0xC4836E43, 130 }, { 0xA26A31FF, 200 }, { 0x3ECCEAC2, 400 }, { 0x8D2B51EB, 1000 },
+    { 0x3F31C960, 1900 }, { 0xA2497C27, 2000 }, { 0x341B1FCC, 3000 }, { 0x57ADE6F1, 5000 }, { 0x645834EA, 6250 },
+    { 0xE8B60903, 8000 }, { 0x244693E3, 8500 }, { 0x3EB51C2C, 8333 }, { 0x907E0278, 10000 }, { 0x69C14280, 12500 },
+    { 0x1CCC1B16, 15000 }, { 0x598C1565, 20000 }, { 0xC53769A2, 30000 }, { 0xC656D24C, 100000 },
+}
+local STACK_LIMIT = 99 -- of one kind per bag, when the game does not tell
+
+-- Only used when the game does not answer. Read off the capacity bar of the unchanged game.
+local MEASURED = {
     [0x8F9D8CFA] = 0.08, -- Pills: 3 = 24 %, 4 = 32 %, 12 = 96 % and the game takes no 13th
     [0xBEFB879F] = 0.08, -- Weed: 3 = 24 %, 5 = 40 %
     [0x961EDE90] = 0.019, -- Jewelry: 2 on top of 12 Pills = FULL
@@ -301,6 +313,8 @@ local GAME_LANGUAGES = {
 -- the menu texts.
 local HUD_ENGLISH = { ["zh-CN"] = true, ["zh-TW"] = true }
 
+local SIZE, LIMIT = {}, {} -- by item, see read_sizes()
+local asks = true -- false: the game did not answer, MEASURED is used
 local job = nil -- a search through the inventory that is running
 local plan = nil -- moves still to be sent, then the check
 local fault = false -- a native failed: the mod stays off until it is reloaded
@@ -467,6 +481,55 @@ local function start(mode)
     end
 end
 
+-- Share of a bag that one unit takes right now, or nil when the game does not say
+local tag_list = nil
+local function ask_size(item)
+    if not asks then
+        return nil
+    end
+    if not tag_list then
+        tag_list = vh.buffer(#SIZE_TAGS * 4)
+        for i, entry in ipairs(SIZE_TAGS) do
+            tag_list:set_u32((i - 1) * 4, entry[1])
+        end
+    end
+    local out = vh.buffer(16)
+    local ok, hit = pcall(vh.native, ITEM_HAS_ANY_TAG, item, tag_list, #SIZE_TAGS, out, 0)
+    if not ok then
+        asks = false
+        log("the game does not tell the loot sizes: " .. string.sub(tostring(hit), 1, 120))
+        return nil
+    end
+    local entry = (hit == true or (math.type(hit) == "integer" and hit & 0xFF ~= 0)) and SIZE_TAGS[out:u32(0) + 1]
+    return entry and entry[2] / BAG_UNITS or nil
+end
+
+local function ask_limit(item)
+    local ok, count = pcall(vh.native, ITEM_MAX_COUNT, item, SLOT_LOOT, 0)
+    if not ok or math.type(count) ~= "integer" then
+        return STACK_LIMIT
+    end
+    count = count & 0xFFFFFFFF -- the raw cell, see send()
+    return count > 0 and count < 0x80000000 and count or STACK_LIMIT
+end
+
+-- For everything that was found, asked again on every search: such mods can be switched while the game runs.
+local function read_sizes(found)
+    SIZE, LIMIT = {}, {}
+    local kinds, told = 0, 0
+    for _, bag in ipairs(found) do
+        for _, loot in ipairs(bag.stacks) do
+            if LIMIT[loot.item] == nil then
+                local size = ask_size(loot.item)
+                kinds, told = kinds + 1, told + (size and 1 or 0)
+                SIZE[loot.item] = size or MEASURED[loot.item]
+                LIMIT[loot.item] = ask_limit(loot.item)
+            end
+        end
+    end
+    log(string.format("loot sizes: %d of %d kinds from the game", told, kinds))
+end
+
 -- item -> units, over all bags
 local function totals(found)
     local sum = {}
@@ -511,14 +574,15 @@ local function plan_merge(found)
         -- Fullest bag first: it gets filled up from the emptiest one.
         local bags = {}
         for order, bag in ipairs(group) do
-            local left = {}
+            local left, count = {}, {}
             for i, loot in ipairs(bag.stacks) do
                 left[i] = loot.quantity
+                count[loot.item] = (count[loot.item] or 0) + loot.quantity
                 if not SIZE[loot.item] then
                     unknown = NAMES[loot.item] or hex(loot.item)
                 end
             end
-            bags[#bags + 1] = { bag = bag, left = left, fill = fill(bag), order = order }
+            bags[#bags + 1] = { bag = bag, left = left, count = count, fill = fill(bag), order = order }
         end
         table.sort(bags, function(x, y)
             local fx, fy = x.fill or -1, y.fill or -1
@@ -535,11 +599,14 @@ local function plan_merge(found)
                     for i, loot in ipairs(source.bag.stacks) do
                         local size = SIZE[loot.item]
                         if size and source.left[i] > 0 then
-                            local n = math.min(source.left[i], math.floor((1 - target.fill) / size + 0.000001))
+                            local has = target.count[loot.item] or 0
+                            local n = math.min(source.left[i], math.floor((1 - target.fill) / size + 0.000001),
+                                LIMIT[loot.item] - has)
                             if n > 0 then
                                 moves[#moves + 1] = { loot = loot, n = n, from = source.bag, to = target.bag }
                                 source.left[i] = source.left[i] - n
                                 target.fill = target.fill + n * size
+                                target.count[loot.item] = has + n
                                 if source.fill then
                                     source.fill = source.fill - n * size
                                 end
@@ -605,7 +672,7 @@ local function check(found)
     end
 end
 
--- For kinds of loot that are not in SIZE yet: contents from here, share of the bag from the capacity bar.
+-- For questions about a bag: its contents and the sizes the mod counts with
 local function list_bags(found)
     local function add(text)
         listing[#listing + 1] = text
@@ -616,7 +683,9 @@ local function list_bags(found)
             local f = fill(bag)
             add("  bag " .. bag.r.id .. ", " .. (f and string.format("about %.1f %% full", f * 100) or "holds loot of unknown size"))
             for _, loot in ipairs(bag.stacks) do
-                add(string.format("    %.0fx %s", loot.quantity, label(loot.item)))
+                local size = SIZE[loot.item]
+                add(string.format("    %.0fx %s", loot.quantity, label(loot.item))
+                    .. (size and string.format(" (%.2f %% each, up to %.0f)", size * 100, LIMIT[loot.item]) or ""))
             end
         end
     end
@@ -632,8 +701,10 @@ local function finish()
     elseif done.mode == "check" then
         check(done.found)
     elseif done.mode == "list" then
+        read_sizes(done.found)
         list_bags(done.found)
     else
+        read_sizes(done.found)
         local moves, text = plan_merge(done.found)
         if not moves then
             say(text)
@@ -799,4 +870,4 @@ vh.on_frame(function()
     draw_hud()
 end)
 
-log("1.0.4 loaded")
+log("1.0.5 loaded")
