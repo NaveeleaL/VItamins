@@ -10,6 +10,7 @@ body:
         - Frozen Rivals
         - Merge Da Bags
         - Running on Fumes
+        - Hitch Your Stash
         - A new mod
     validations:
       required: true
