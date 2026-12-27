@@ -1,4 +1,4 @@
--- Running on Fumes 1.0.1 for VISE (Luau, GTA VI 1.0.2.1)
+-- Running on Fumes 1.0.2 for VISE (Luau, GTA VI 1.0.2.1)
 --
 --   Hold E (D-pad right) : refuel a boat or seaplane at a marina, a plane at an airfield, a helicopter at an airfield, at a helipad or
 --                          next to the pumps of a marina, sitting in it or standing next to it. Or pour a gas can into the vehicle next to you.
@@ -1120,18 +1120,21 @@ local function tank(v)
     return nil
 end
 
+local model_kinds = {} -- by model: the game is asked once for each
 local function vehicle_kind(v)
     local model = N("ENTITY::GET_ENTITY_MODEL", "h->u64", v)
     if model == nil then
         return "car"
-    elseif N("VEHICLE::IS_THIS_MODEL_A_BOAT", "u64->b", model) == true then
-        return "boat"
-    elseif N("VEHICLE::IS_THIS_MODEL_A_HELI", "u64->b", model) == true then
-        return "heli"
-    elseif N("VEHICLE::IS_THIS_MODEL_A_PLANE", "u64->b", model) == true then
-        return "plane"
     end
-    return "car"
+    local key = tostring(model)
+    local kind = model_kinds[key]
+    if not kind then
+        kind = N("VEHICLE::IS_THIS_MODEL_A_BOAT", "u64->b", model) == true and "boat"
+            or N("VEHICLE::IS_THIS_MODEL_A_HELI", "u64->b", model) == true and "heli"
+            or N("VEHICLE::IS_THIS_MODEL_A_PLANE", "u64->b", model) == true and "plane" or "car"
+        model_kinds[key] = kind
+    end
+    return kind
 end
 
 local function find_prop(x, y, z, radius, hash)
@@ -1142,6 +1145,20 @@ local function find_prop(x, y, z, radius, hash)
         end
     end
     return nil
+end
+
+-- How far the nearest pump is, or nil when there is none within 35 m
+local function pump_gap(x, y, z)
+    local best = nil
+    for _, mission in ipairs({ false, true }) do
+        local h = N("OBJECT::GET_CLOSEST_OBJECT_OF_TYPE", "v3,f32,u64,u64,b->h", x, y, z, 35, PUMP, 0, mission)
+        if h ~= nil and valid(h) then
+            local px, py, pz = position(h)
+            local gap = px and math.sqrt((px - x) ^ 2 + (py - y) ^ 2 + (pz - z) ^ 2)
+            best = gap and math.min(gap, best or gap) or best
+        end
+    end
+    return best
 end
 
 -- Gas stations the player came across; kept for the next time
@@ -1188,15 +1205,18 @@ local function watch_car(dt)
     if w.wait > 0 then
         return
     end
-    w.wait = 0.25
+    w.wait = 0.2
+    if (N("ENTITY::GET_ENTITY_SPEED", "h->f32", v) or 9) >= 1 then
+        w.level, w.rise = nil, 0
+        return
+    end
     local c, l = tank(v)
     if not c then
         return
     end
     local up = w.level and l / c - w.level or 0
     w.level = l / c
-    local standing = (N("ENTITY::GET_ENTITY_SPEED", "h->f32", v) or 9) < 1
-    w.rise = standing and up > 0.0005 and up < 0.15 and w.rise + 1 or 0
+    w.rise = up > 0.0005 and up < 0.15 and w.rise + 1 or 0
     if w.rise == 4 then
         local x, y = position(v)
         for _, g in ipairs(GAS_STATIONS) do
@@ -1214,9 +1234,10 @@ local function find_place(x, y, z)
     for _, m in ipairs(MARINAS) do
         closed = closed or (not open(m) and distance(x, y, m[1], m[2]) < m[3] + 40)
     end
-    local p = { marina = not closed and find_prop(x, y, z, 35, PUMP) and "pump" or nil, name = nil }
-    p.pump = p.marina and find_prop(x, y, z, 12, PUMP) ~= nil
-    p.heli = p.marina and find_prop(x, y, z, 25, PUMP) ~= nil
+    local gap = not closed and pump_gap(x, y, z) or nil
+    local p = { marina = gap and "pump" or nil, name = nil }
+    p.pump = gap ~= nil and gap < 12
+    p.heli = gap ~= nil and gap < 25
     p.name = p.marina and "marina"
     local nearest = 9999
     for _, m in ipairs(MARINAS) do
@@ -1730,7 +1751,7 @@ end
 
 -- On foot E is also the key to punch: the mod takes it only from somebody who stands still and is left alone.
 local foot = { on = false, still = 0, danger_till = 0, look = 0 }
-local function watch_foot(dt, ped, x, y, z, inside)
+local function watch_foot(dt, ped, x, y, z, inside, near)
     foot.on = not inside
     if inside then
         foot.still, foot.health, foot.danger_till = 0, nil, 0
@@ -1744,7 +1765,7 @@ local function watch_foot(dt, ped, x, y, z, inside)
     end
     foot.health = health
     foot.look = foot.look - dt
-    if not why and foot.look <= 0 then
+    if not why and near and foot.look <= 0 then
         foot.look = 0.25
         if N("PED::IS_PED_IN_MELEE_COMBAT", "h->b", ped) == true then
             why, foot.next_till = "melee", now + 2
@@ -1815,6 +1836,7 @@ local icon_styles = nil -- style of each kind, or false: the game or VISE does n
 local icon_tries, icon_retry = 0, 0
 local icon_wanted, icon_live = {}, {} -- by key: { x, y, z, kind, text }, the live ones with their blip id
 local icon_state, icon_timer, icon_check = nil, 0, nil
+local icons_left = false -- more icons wait for the next frame
 local seaplanes = {} -- models that were seen on the water
 
 local function make_icon_styles()
@@ -1998,6 +2020,7 @@ local function step_icons(dt, x, y)
             end
         end
     end
+    icons_left = left <= 0
 end
 
 -- ---- the menu ----
@@ -2176,9 +2199,30 @@ local function nearest_vehicle(x, y, z)
     return near_v
 end
 
+-- Where the player was at the last update, for the chores between two updates; car: sitting in one, no place matters
 local pump_timer = 0
+local at = { x = nil, y = nil, z = nil, car = false }
+
+-- The two larger jobs, never both in one frame and not in a frame with an update
+local function chores()
+    if at.car then
+        place, place_timer = nil, 0
+    elseif at.x and place_timer <= 0 then
+        place_timer = 1
+        place = find_place(at.x, at.y, at.z)
+        return
+    end
+    if at.x and pump_timer <= 0 then
+        step_pumps(0.5 - pump_timer, at.x, at.y)
+        pump_timer = 0.5
+    end
+end
+
+local way_pressed = false
+local ask_again = false -- the game did not tell the balance, the next frame asks again
 local function update(dt)
-    box = nil
+    box, ask_again = nil, false
+    at.x = nil
     local ped = N("PLAYER::PLAYER_PED_ID", "->h")
     if not valid(ped) then
         fill = nil
@@ -2188,11 +2232,7 @@ local function update(dt)
     if not x then
         return
     end
-    pump_timer = pump_timer - dt
-    if pump_timer <= 0 then
-        pump_timer = 0.25
-        step_pumps(0.25, x, y)
-    end
+    at.x, at.y, at.z = x, y, z
     step_icons(dt, x, y)
     if capture then
         if fill then
@@ -2211,7 +2251,13 @@ local function update(dt)
     if inside then
         last_vehicle = v
     end
-    local target = inside and v or nil
+    -- in a car there is nothing to offer, only the game's own pumps are watched
+    local in_car = inside and vehicle_kind(v) == "car"
+    at.car = in_car
+    if in_car then
+        place = nil
+    end
+    local target = inside and not in_car and v or nil
     if not inside and valid(last_vehicle) then
         local vx, vy = position(last_vehicle)
         if vx and distance(x, y, vx, vy) < (vehicle_kind(last_vehicle) == "car" and 4 or 9) then
@@ -2223,21 +2269,17 @@ local function update(dt)
         target = nearest_vehicle(x, y, z)
     end
 
-    place_timer = place_timer - dt
-    if place_timer <= 0 then
-        place_timer = 1
-        place = find_place(x, y, z)
-    end
     if want_way then
         next_waypoint(x, y, want_way)
         want_way = nil
     elseif way_wait then
         way_wait = vise.input.is_down(settings.key_way) == true
-    elseif vise.input.just_pressed(settings.key_way) then
+    elseif way_pressed then
         next_waypoint(x, y)
     end
+    way_pressed = false
     watch_car(dt)
-    watch_foot(dt, ped, x, y, z, inside)
+    watch_foot(dt, ped, x, y, z, inside, place ~= nil or target ~= nil)
     check_can(ped)
     fill_can(ped, can, dt)
 
@@ -2294,6 +2336,8 @@ local function update(dt)
                         if cash >= 0 and bank >= 0 then
                             let_go = true
                             say(S.no_money)
+                        else
+                            ask_again = true
                         end
                     else
                         start_fill(target, string.format("%s, %.0f m from the middle", place.name, place.away or -1), price(PRICE[kind]), nil)
@@ -2330,30 +2374,55 @@ end
 -- The game's look: the kit's panel, with a meter while the tank fills
 local panel = UIKit.panel({ title = "Fuel", anchor = "bottom", width = 520 })
 panel:hide()
+local panel_on, panel_line = false, nil -- what the panel shows now
 local function draw_panel()
     local show = not fill and message and now < message_till and { title = S.fuel, line = message } or box
     if not show or wheel_open() then
-        panel:hide()
+        if panel_on then
+            panel:hide()
+            panel_on, panel_line = false, nil
+        end
         return
     end
-    local lines = {}
-    for line in string.gmatch(show.line, "[^\n]+") do
-        lines[#lines + 1] = line
+    if show.line ~= panel_line then
+        panel_line = show.line
+        local lines = {}
+        for line in string.gmatch(show.line, "[^\n]+") do
+            lines[#lines + 1] = line
+        end
+        -- as wide as the longest line, the kit would cut it
+        local look, draw = UIKit.look.hud, UIKit.draw
+        local wide = 520
+        for _, line in ipairs(lines) do
+            wide = math.max(wide, draw.measure(line, draw.cap_size(look.line_cap, "plain"), "plain") + look.pad * 2 + 8)
+        end
+        panel.width = math.min(wide, 1500)
+        panel.lines = lines
     end
-    -- as wide as the longest line, the kit would cut it
-    local look, draw = UIKit.look.hud, UIKit.draw
-    local wide = 520
-    for _, line in ipairs(lines) do
-        wide = math.max(wide, draw.measure(line, draw.cap_size(look.line_cap, "plain"), "plain") + look.pad * 2 + 8)
-    end
-    panel.width = math.min(wide, 1500)
-    panel.title, panel.lines = show.title, lines
+    panel.title = show.title
     panel.value = show.share and string.format("%d %%", math.floor(show.share * 100 + 0.5)) or nil
     panel.meter = show.share and { math.min(show.share, 1) } or nil
-    panel:show()
+    if not panel_on then
+        panel:show()
+        panel_on = true
+    end
 end
 
-local poll_timer = 0
+-- The mod rests while there is nothing to do: it looks around four times a second, ten times while a hint shows, and works
+-- every frame only while a key is held or something is being filled, bought or put on the map.
+local REST_S, HINT_S = 0.25, 0.1
+local since_update, since_kit, since_shown = REST_S, 0, 0
+local function pause_length()
+    if fill or capture or can_fill or can_waiting or new_can or let_go or icons_left or want_way or way_pressed or ask_again then
+        return 0
+    elseif box then
+        return (held("fuel") or held("can")) and 0 or HINT_S
+    end
+    return REST_S
+end
+
+-- Asking for a click in the menu is the dearest call of all (measured: 0.15 ms), so it is rare until somebody uses the menu.
+local poll_timer, poll_fast, gui_timer = 0, 0, 0
 vise.on_tick(function(dt)
     dt = dt or 0
     now = now + dt
@@ -2363,19 +2432,45 @@ vise.on_tick(function(dt)
         end
         poll_timer = poll_timer - dt
         if poll_timer <= 0 then
-            poll_timer = 0.1
-            bridge:poll()
+            if bridge:poll() then
+                poll_fast = now + 20
+            end
+            poll_timer = now < poll_fast and 0.1 or 0.5
         end
-        update(math.min(dt, 0.25))
-        local ped = N("PLAYER::PLAYER_PED_ID", "->h")
-        if valid(ped) then
-            quiet_keys(ped)
+        if not capture and not way_wait and vise.input.just_pressed(settings.key_way) then
+            way_pressed = true
+        end
+        since_update = since_update + dt
+        place_timer, pump_timer = place_timer - dt, pump_timer - dt
+        if since_update >= pause_length() then
+            update(math.min(since_update, 0.3))
+            since_update = 0
+            if icons_left or now >= gui_timer then -- it only has to finish taking icons off the map
+                gui_timer = now + 1
+                GameUI.update()
+            end
+            if place_timer < -0.2 or pump_timer < -0.5 then -- no frame without an update: not put off for ever
+                chores()
+            end
+        else
+            chores()
+        end
+        if box or fill or let_go or buy_done or buy_held > 0 then
+            local ped = N("PLAYER::PLAYER_PED_ID", "->h")
+            if valid(ped) then
+                quiet_keys(ped)
+            end
         end
         collect(dt)
-        GameUI.update()
     end
     draw_panel()
-    UIKit.tick(dt)
+    -- the kit draws frame by frame; with nothing to show it needs no more than a look now and then
+    since_kit = since_kit + dt
+    since_shown = panel_on and 0 or since_shown + dt
+    if since_shown < 0.5 or since_kit >= 0.25 then
+        UIKit.tick(since_kit)
+        since_kit = 0
+    end
 end)
 
 vise.on_unload(function()
@@ -2386,4 +2481,4 @@ vise.on_unload(function()
 end)
 
 load_learned()
-log("1.0.1 loaded")
+log("1.0.2 loaded")

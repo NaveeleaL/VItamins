@@ -2,7 +2,7 @@
 
 ![Running on Fumes](Thumbnail.png)
 
-**[Download 1.0.1](../../../releases/tag/running-on-fumes-v1.0.1)**
+**[Download 1.0.2](../../../releases/tag/running-on-fumes-v1.0.2)**
 
 In GTA VI you can fill up your car, but not your boat, plane or helicopter. Running on Fumes adds that: 23 marinas, 12 airfields and 44 helipads all over Leonida where you can refuel, plus gas cans you can buy, refill and pour into any vehicle.
 
