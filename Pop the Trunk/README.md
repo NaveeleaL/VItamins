@@ -4,7 +4,7 @@
 
 **[Download 1.0.0](../../../releases/tag/pop-the-trunk-v1.0.0)**
 
-In GTA VI your trunk only keeps one weapon per model, and that goes for gas cans too. Pop the Trunk gives them their own storage: put several cans in, take them out one by one, and each one keeps exactly the gas that was in it.
+In GTA VI you can only keep one gas can in your trunk. Pop the Trunk lets you store several: put them in, take them out one by one, and each one keeps exactly the gas that was in it. It's only for gas cans, your weapons stay in the game's own loadout.
 
 ## How to use it
 
