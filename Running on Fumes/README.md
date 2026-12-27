@@ -2,7 +2,7 @@
 
 ![Running on Fumes](Thumbnail.png)
 
-**[Download 1.0.2](../../../releases/tag/running-on-fumes-v1.0.2)**
+**[Download 1.0.3](../../../releases/tag/running-on-fumes-v1.0.3)**
 
 In GTA VI you can fill up your car, but not your boat, plane or helicopter. Running on Fumes adds that: 23 marinas, 12 airfields and 44 helipads all over Leonida where you can refuel, plus gas cans you can buy, refill and pour into any vehicle.
 
@@ -41,6 +41,7 @@ In GTA VI you can fill up your car, but not your boat, plane or helicopter. Runn
 - Available at gas stations. At marinas and airfields you have to stand next to a pump or your boat or aircraft.
 - A can holds 20 liters. The game's own percentage goes down while you pour.
 - The can always keeps 1 %, because the game makes you drop an empty one.
+- At the open trunk of a car you can't pour, because E opens the game's storage there. Pour from the side, or from behind with the trunk closed.
 
 ![Refuel or buy a gas can on board](Screenshot_Gas_Can.png)
 
@@ -66,7 +67,8 @@ In GTA VI you can fill up your car, but not your boat, plane or helicopter. Runn
 
 ## Other mods
 
-- I haven't tested Running on Fumes together with other mods. The helipads of the police and other authorities are included with mods in mind that let you play as a cop, for example, but I haven't tried that either.
+- My mod [Pop the Trunk](../Pop%20the%20Trunk/README.md) stores several gas cans in the trunk of your own cars. It goes together with Running on Fumes from version 1.0.3 on.
+- Apart from that I haven't tested Running on Fumes together with other mods. The helipads of the police and other authorities are included with mods in mind that let you play as a cop, for example, but I haven't tried that either.
 - If something doesn't work together, please [open an issue](../../../issues/new/choose) too and tell me which mod it is.
 
 ## Installation

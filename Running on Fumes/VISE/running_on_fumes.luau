@@ -1,4 +1,4 @@
--- Running on Fumes 1.0.2 for VISE (Luau, GTA VI 1.0.2.1)
+-- Running on Fumes 1.0.3 for VISE (Luau, GTA VI 1.0.2.1)
 --
 --   Hold E (D-pad right) : refuel a boat or seaplane at a marina, a plane at an airfield, a helicopter at an airfield, at a helipad or
 --                          next to the pumps of a marina, sitting in it or standing next to it. Or pour a gas can into the vehicle next to you.
@@ -1799,7 +1799,7 @@ local function quiet_keys(ped)
     end
     local using = fill or (fuel and (box or let_go)) or (buy and (box or buy_held > 0))
     -- with the police around the player keeps the fists until a key is really held
-    if using or (box and (N("PLAYER::GET_PLAYER_WANTED_LEVEL", "h->i32", ped) or 0) == 0) then
+    if using or (box and not box.trunk and (N("PLAYER::GET_PLAYER_WANTED_LEVEL", "h->i32", ped) or 0) == 0) then
         quiet(KEY_ACTIONS)
         -- the fists only when E is what the mod waits for, not for a gas can on H and not for somebody with a controller
         local on_e = settings.key_fuel == "E" and (fill or let_go or box and box.fuel) or settings.key_can == "E"
@@ -2218,6 +2218,25 @@ local function chores()
     end
 end
 
+-- At the open trunk of a car E belongs to the game: it opens the storage there. Pouring still works from the side, and from
+-- behind while the trunk is shut.
+local TRUNK, TRUNK_REACH = 5, 2.2 -- door, metres around the middle of the rear end
+local rears = {} -- by model: how far the rear end is behind the middle
+local function at_open_trunk(v, x, y)
+    if (N("VEHICLE::GET_VEHICLE_DOOR_ANGLE_RATIO", "h,i32->f32", v, TRUNK) or 0) <= 0.1 then
+        return false
+    end
+    local model = N("ENTITY::GET_ENTITY_MODEL", "h->u64", v)
+    local key = tostring(model)
+    if model and not rears[key] then
+        local lo, hi = buffer.create(16), buffer.create(16)
+        N("MISC::GET_MODEL_DIMENSIONS", "u64,buf,buf->", model, lo, hi)
+        rears[key] = math.max(1, math.min(8, -buffer.readf32(lo, 4)))
+    end
+    local bx, by = N("ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS", "h,v3->v3", v, 0, -(rears[key] or 2.3), 0)
+    return bx ~= nil and distance(x, y, bx, by) < TRUNK_REACH
+end
+
 local way_pressed = false
 local ask_again = false -- the game did not tell the balance, the next frame asks again
 local function update(dt)
@@ -2307,7 +2326,8 @@ local function update(dt)
     want = want and standing()
     local lines = {}
     local share = nil
-    if target then
+    local trunk = can and target and vehicle_kind(target) == "car" and at_open_trunk(target, x, y) or false
+    if target and not trunk then
         local c, l = tank(target)
         local kind = vehicle_kind(target)
         local at_pump = place and ((kind == "boat" and place.marina)
@@ -2367,7 +2387,7 @@ local function update(dt)
         end
     end
     if #lines > 0 then
-        box = { title = share and S.fuel or S.can, share = share, fuel = share ~= nil, line = table.concat(lines, "\n") }
+        box = { title = share and S.fuel or S.can, share = share, fuel = share ~= nil, trunk = trunk, line = table.concat(lines, "\n") }
     end
 end
 
@@ -2481,4 +2501,4 @@ vise.on_unload(function()
 end)
 
 load_learned()
-log("1.0.2 loaded")
+log("1.0.3 loaded")
