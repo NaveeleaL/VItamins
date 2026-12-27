@@ -1,6 +1,7 @@
--- Merge Da Bags 1.0.5 for VISE (Luau, GTA VI 1.0.2.1)
+-- Merge Da Bags 1.1.0 for VISE (Luau, GTA VI 1.0.2.1)
 --
 --   PAGE DOWN : puts the loot of your stash bags together.
+--   Controller: D-pad right, only at the trunk of an own car or at a trailer.
 --
 -- Also in the VISE menu under Extensions. Only bags in the same place are merged: in the same trunk, or carried by the
 -- same character. Trailers near the player count as trunks too (for Hitch Your Stash). A bag is filled until nothing more fits, the rest stays where it is. The game itself removes a bag
@@ -9,11 +10,25 @@
 -- Install: copy this file to the "scripts" folder of VISE. Needs scripts/lib/menu_bridge.luau (part of VISE).
 --
 -- Credits: the layout of the inventory and most item hashes come from Maxello1's Stash Bag addon and Kerosene's
--- inventory.cpp (github.com/ACDevkit/Kerosene, MIT).
+-- inventory.cpp (github.com/ACDevkit/Kerosene, MIT). A prompt at the trunk was jnsdias' idea, in Smart Trunk
+-- (github.com/jnsdias/smart-trunk).
 
 local MenuBridge = require("menu_bridge")
 
 local KEY = "PAGEDOWN"
+-- The controller only counts at the trunk of an own car or at a trailer. Everywhere else its buttons belong to the game.
+local PAD_ORDER = { "DPAD_RIGHT", "DPAD_LEFT", "DPAD_DOWN", "RB", "LS", "RS", "OFF" }
+local PAD_LABELS = { RB = "RB / R1", LS = "LS / L3", RS = "RS / R3" }
+-- What the D-pad does in the game (character wheel with slow motion, HUD), measured. Off while the prompt is there.
+local WHEEL = { 0x972F8D1E, 0xAC4BD4F1, 0xE8342FF2, 0x580C4473 }
+local PAD_QUIET = {
+    DPAD_RIGHT = { 0x9E9C0EE4, 0x73846677, 0xEED15F18, 0x08BD758C, 0x28725E5D, 0x20190AB4, 0x6D1319BE, 0xC1989F95, 0x52BE9169,
+        0x35FE20E3, 0x51B5B887, 0xF72F6DE8, 0x50BA1A77, 0x3E7CF9A4, 0xB985AA5E, 0x41E80497, 0x24E94299, 0xE3238029, 0xC870B7ED,
+        0x23B3BDBA },
+    DPAD_LEFT = { 0x827E9EE8, 0x80F28E95, 0x9EDC8D65, 0x877F1027, 0xE0D75B00, 0xC97792B7, 0x540B2C5C, 0x7851FB31, 0x1C69712E,
+        0xF2B5002A, 0x3C99CA5C, 0xC7083798, 0x7D7CF35A, 0x9046260A, 0x73AE2036 },
+    DPAD_DOWN = { 0x0F39B3D4 },
+}
 local MENU_POLL_S = 0.1
 local LINES_PER_TICK = 8 -- VISE drops lines when a script logs more than 16 per tick
 local WAIT_AFTER_MOVE = 0.4 -- seconds, the game works a transfer off in a queue
@@ -93,6 +108,12 @@ local TEXTS = {
         title = "Merge Da Bags",
         desc = "Puts the loot of several stash bags together.",
         merge = "Merge bags (Page Down)",
+        pad = "Controller",
+        pad_off = "off",
+        pad_right = "D-pad right",
+        pad_left = "D-pad left",
+        pad_down = "D-pad down",
+        pad_desc = "Merges your bags when you stand at the trunk of your own car or at a trailer. Off also hides the prompt there. Select for the next button.",
         merge_desc = "Moves your loot into as few bags as possible. Works for bags in the same trunk or carried by the same character.",
         list = "Write bag contents to the log",
         list_desc = "Lists all stash bags with their loot in vise.log. Changes nothing.",
@@ -113,6 +134,12 @@ local TEXTS = {
         title = "Merge Da Bags",
         desc = "Legt die Beute aus mehreren Taschen zusammen.",
         merge = "Taschen zusammenlegen (Bild ab)",
+        pad = "Controller",
+        pad_off = "aus",
+        pad_right = "Steuerkreuz rechts",
+        pad_left = "Steuerkreuz links",
+        pad_down = "Steuerkreuz unten",
+        pad_desc = "Legt die Taschen zusammen, wenn du am Kofferraum deines eigenen Autos oder an einem Anhänger stehst. Aus blendet auch den Hinweis dort aus. Auswählen für den nächsten Knopf.",
         merge_desc = "Packt deine Beute in möglichst wenige Taschen. Gilt für Taschen im selben Kofferraum oder bei derselben Figur.",
         list = "Tascheninhalt ins Log schreiben",
         list_desc = "Listet alle Beutetaschen mit Inhalt in vise.log auf. Ändert nichts.",
@@ -133,6 +160,12 @@ local TEXTS = {
         title = "Merge Da Bags",
         desc = "Regroupe le butin de plusieurs sacs.",
         merge = "Regrouper les sacs (Page suiv.)",
+        pad = "Manette",
+        pad_off = "désactivé",
+        pad_right = "Croix droite",
+        pad_left = "Croix gauche",
+        pad_down = "Croix bas",
+        pad_desc = "Regroupe les sacs quand tu es au coffre de ta propre voiture ou derrière une remorque. Désactivé masque aussi l'indication. Sélectionner pour le bouton suivant.",
         merge_desc = "Range votre butin dans le moins de sacs possible. Pour les sacs dans le même coffre ou portés par le même personnage.",
         list = "Écrire le contenu des sacs dans le journal",
         list_desc = "Liste tous les sacs et leur butin dans vise.log. Ne modifie rien.",
@@ -153,6 +186,12 @@ local TEXTS = {
         title = "Merge Da Bags",
         desc = "Junta el botín de varias bolsas.",
         merge = "Juntar bolsas (Av Pág)",
+        pad = "Mando",
+        pad_off = "desactivado",
+        pad_right = "Cruceta derecha",
+        pad_left = "Cruceta izquierda",
+        pad_down = "Cruceta abajo",
+        pad_desc = "Junta las bolsas cuando estás en el maletero de tu propio coche o en un remolque. Desactivado también oculta el aviso. Selecciona para el siguiente botón.",
         merge_desc = "Pasa tu botín al menor número de bolsas posible. Para bolsas en el mismo maletero o que lleva el mismo personaje.",
         list = "Escribir el contenido en el registro",
         list_desc = "Muestra todas las bolsas y su botín en vise.log. No cambia nada.",
@@ -173,6 +212,12 @@ local TEXTS = {
         title = "Merge Da Bags",
         desc = "Unisce il bottino di più borse.",
         merge = "Unisci borse (Pag giù)",
+        pad = "Controller",
+        pad_off = "disattivato",
+        pad_right = "Croce direzionale destra",
+        pad_left = "Croce direzionale sinistra",
+        pad_down = "Croce direzionale giù",
+        pad_desc = "Unisce le borse quando sei al bagagliaio della tua auto o a un rimorchio. Disattivato nasconde anche il suggerimento. Seleziona per il pulsante successivo.",
         merge_desc = "Sposta il tuo bottino nel minor numero di borse possibile. Vale per borse nello stesso bagagliaio o portate dallo stesso personaggio.",
         list = "Scrivi il contenuto delle borse nel log",
         list_desc = "Elenca tutte le borse e il bottino in vise.log. Non cambia nulla.",
@@ -193,6 +238,12 @@ local TEXTS = {
         title = "Merge Da Bags",
         desc = "Junta o saque de várias bolsas.",
         merge = "Juntar bolsas (Page Down)",
+        pad = "Controle",
+        pad_off = "desativado",
+        pad_right = "Direcional direito",
+        pad_left = "Direcional esquerdo",
+        pad_down = "Direcional para baixo",
+        pad_desc = "Junta as bolsas quando você está no porta-malas do seu carro ou em um reboque. Desativado também oculta o aviso. Selecione para o próximo botão.",
         merge_desc = "Passa seu saque para o menor número de bolsas possível. Vale para bolsas no mesmo porta-malas ou com o mesmo personagem.",
         list = "Gravar o conteúdo das bolsas no log",
         list_desc = "Lista todas as bolsas e o saque em vise.log. Não altera nada.",
@@ -213,6 +264,12 @@ local TEXTS = {
         title = "Merge Da Bags",
         desc = "Łączy łupy z kilku toreb.",
         merge = "Połącz torby (Page Down)",
+        pad = "Pad",
+        pad_off = "wyłączone",
+        pad_right = "Krzyżak w prawo",
+        pad_left = "Krzyżak w lewo",
+        pad_down = "Krzyżak w dół",
+        pad_desc = "Łączy torby, gdy stoisz przy bagażniku własnego auta lub przy przyczepie. Wyłączenie ukrywa też podpowiedź. Wybierz, aby zmienić przycisk.",
         merge_desc = "Przenosi twój łup do jak najmniejszej liczby toreb. Dotyczy toreb w tym samym bagażniku lub noszonych przez tę samą postać.",
         list = "Zapisz zawartość toreb w logu",
         list_desc = "Wypisuje wszystkie torby i łupy w vise.log. Niczego nie zmienia.",
@@ -233,6 +290,12 @@ local TEXTS = {
         title = "Merge Da Bags",
         desc = "Складывает добычу из нескольких сумок вместе.",
         merge = "Объединить сумки (Page Down)",
+        pad = "Геймпад",
+        pad_off = "выкл",
+        pad_right = "Крестовина вправо",
+        pad_left = "Крестовина влево",
+        pad_down = "Крестовина вниз",
+        pad_desc = "Объединяет сумки у багажника вашей машины или у прицепа. Выкл. также скрывает подсказку. Выберите, чтобы сменить кнопку.",
         merge_desc = "Перекладывает вашу добычу в как можно меньшее число сумок. Для сумок в одном багажнике или у одного персонажа.",
         list = "Записать содержимое сумок в журнал",
         list_desc = "Выводит все сумки и добычу в vise.log. Ничего не меняет.",
@@ -253,6 +316,12 @@ local TEXTS = {
         title = "Merge Da Bags",
         desc = "Birden fazla çantadaki ganimeti birleştirir.",
         merge = "Çantaları birleştir (Page Down)",
+        pad = "Kontrolcü",
+        pad_off = "kapalı",
+        pad_right = "Yön tuşu sağ",
+        pad_left = "Yön tuşu sol",
+        pad_down = "Yön tuşu aşağı",
+        pad_desc = "Kendi arabanın bagajında veya bir römorkta dururken çantaları birleştirir. Kapalıyken ipucu da gizlenir. Sonraki düğme için seç.",
         merge_desc = "Ganimetini mümkün olan en az sayıda çantaya taşır. Aynı bagajdaki veya aynı karakterin taşıdığı çantalar için.",
         list = "Çanta içeriğini günlüğe yaz",
         list_desc = "Tüm çantaları ve ganimeti vise.log dosyasına yazar. Hiçbir şeyi değiştirmez.",
@@ -273,6 +342,12 @@ local TEXTS = {
         title = "Merge Da Bags",
         desc = "将多个赃物袋中的赃物合并。",
         merge = "合并袋子 (Page Down)",
+        pad = "手柄",
+        pad_off = "关闭",
+        pad_right = "方向键右",
+        pad_left = "方向键左",
+        pad_down = "方向键下",
+        pad_desc = "站在自己车辆的后备箱或拖车旁时合并袋子。 关闭后提示也会隐藏。选择以切换到下一个按键。",
         merge_desc = "将你的赃物集中到尽可能少的袋子里。适用于同一后备箱内或同一角色携带的袋子。",
         list = "将袋子内容写入日志",
         list_desc = "在 vise.log 中列出所有袋子及赃物。不做任何更改。",
@@ -281,6 +356,12 @@ local TEXTS = {
         title = "Merge Da Bags",
         desc = "將多個贓物袋中的贓物合併。",
         merge = "合併袋子 (Page Down)",
+        pad = "手把",
+        pad_off = "關閉",
+        pad_right = "方向鍵右",
+        pad_left = "方向鍵左",
+        pad_down = "方向鍵下",
+        pad_desc = "站在自己車輛的後車廂或拖車旁時合併袋子。 關閉後提示也會隱藏。選擇以切換到下一個按鍵。",
         merge_desc = "將你的贓物集中到盡可能少的袋子裡。適用於同一後車廂內或同一角色攜帶的袋子。",
         list = "將袋子內容寫入記錄檔",
         list_desc = "在 vise.log 中列出所有袋子及贓物。不做任何變更。",
@@ -333,6 +414,7 @@ local listing = {} -- lines of the bag list still to be written
 local message = nil
 local message_left = 0
 local poll_timer = 0
+local button = "DPAD_RIGHT"
 
 local T = TEXTS["en"]
 local HUD = TEXTS["en"]
@@ -1192,6 +1274,382 @@ local function apply_language()
     return "Language: " .. (auto and "Auto (" .. LANGUAGE_NAMES[code] .. ")" or LANGUAGE_NAMES[code])
 end
 
+local PLAIN = { ["Ç"] = "C", ["ç"] = "c", ["é"] = "e", ["è"] = "e", ["à"] = "a", ["ü"] = "ue", ["ö"] = "oe", ["Ã"] = "A", ["Í"] = "I", ["Ó"] = "O", ["Õ"] = "O", ["Ö"] = "Oe", ["Ü"] = "Ue", ["á"] = "a", ["ã"] = "a", ["ê"] = "e", ["í"] = "i", ["ó"] = "o", ["õ"] = "o", ["ù"] = "u", ["ú"] = "u", ["Ą"] = "A", ["ą"] = "a", ["ć"] = "c", ["ę"] = "e", ["ğ"] = "g", ["İ"] = "I", ["ı"] = "i", ["ł"] = "l", ["ń"] = "n", ["ś"] = "s", ["ş"] = "s", ["ź"] = "z", ["ż"] = "z" }
+-- ---------------------------------------------------------------------------------------------------------------------
+-- The prompt at the trunk, for the controller. How the trunk is found and the prompt is drawn comes from Pop the Trunk, the
+-- place at a trailer from Hitch Your Stash. A failure in here turns only the prompt off.
+-- ---------------------------------------------------------------------------------------------------------------------
+local at_trunk
+do
+    local BOOT, LOCK = 5, vise.joaat("boot_lock")
+    local SPRITE, SPRITE_SIG = "0x9F47B86CD5A28148", "u64,u32,f32,f32,f32,f32,f32,i32,i32,i32,i32,f32,f32,f32,f32->"
+    local FRAME_COUNT = "0x030EFF3E882056A7"
+    local ICONS = { DPAD_RIGHT = "btn_dpad_right", DPAD_LEFT = "btn_dpad_left", DPAD_DOWN = "btn_dpad_down", RB = "btn_rb", LS = "btn_ls", RS = "btn_rs" }
+    local KEY_PICTURE = "merge_da_bags/key.png"
+    local WHITE, INK, SHADOW = { 249, 249, 249, 1 }, { 12, 12, 14, 1 }, { 0, 0, 0, 0.75 }
+    local found, UIKit = pcall(require, "ui_kit")
+    local Draw = found and UIKit.draw
+    local off = not found
+    local clock, look, kit_wait = 0, 0, 0
+    local spot = nil -- { h, side, x, y, z, faces, down }
+    local sizes, trailers = {}, nil
+    local pad, was_down = false, false
+    local ready, last_frame = nil, -1
+    local LINE = 44 -- height of a line
+    -- Other mods that draw at the same place. Only while they run does the prompt go below their lines.
+    local AT_TRUNK, AT_TRAILER = { "pop_the_trunk" }, "hitch_your_stash"
+    local others, others_till = {}, 0
+    if off then
+        log("no prompt at the trunk, ui_kit is missing: " .. string.sub(tostring(UIKit), 1, 120))
+    end
+
+    local function P(name, sig, ...)
+        if off then
+            return nil
+        end
+        local ok, a, b, c = pcall(vise.native.call, name, sig, ...)
+        if not ok then
+            off, spot = true, nil
+            log("prompt at the trunk is off, " .. name .. " failed: " .. string.sub(tostring(a), 1, 150))
+            return nil
+        end
+        return a, b, c
+    end
+
+    local function there(h)
+        return h ~= nil and vise.native.handle_valid(h) and P("ENTITY::DOES_ENTITY_EXIST", "h->b", h) == true
+    end
+
+    local function model_text(value)
+        return string.upper(type(value) == "number" and string.format("0x%016X", value) or tostring(value))
+    end
+
+    local function vehicles(x, y, z)
+        local list = {}
+        local set = P("ITEMSETS::CREATE_ITEMSET", "b->i32", true)
+        if not set or set == 0 or set == -1 then
+            return list
+        end
+        P("ENTITY::_GET_ENTITIES_NEAR_POINT", "v3,f32,i32,i32->i32", x, y, z, NEAR, set, 2) -- 2 = vehicles
+        for i = 0, math.min(P("ITEMSETS::GET_ITEMSET_SIZE", "i32->i32", set) or 0, 64) - 1 do
+            local item = P("ITEMSETS::GET_INDEXED_ITEM_IN_ITEMSET", "i32,i32->i32", i, set)
+            local h = item and P("MISC::_GET_VEHICLE_FROM_INDEXED_ITEM", "i32->h", item)
+            if h then
+                list[#list + 1] = h
+            end
+        end
+        P("ITEMSETS::DESTROY_ITEMSET", "i32->", set)
+        return list
+    end
+
+    -- Where a model's back is, and where the prompt goes: at a car under the game's STORAGE, at a trailer under the lines of
+    -- Hitch Your Stash.
+    local function size_of(h, model, trailer)
+        local key = model_text(model)
+        if sizes[key] then
+            return sizes[key]
+        end
+        local lo, hi = buffer.create(16), buffer.create(16)
+        P("MISC::GET_MODEL_DIMENSIONS", "u64,buf,buf->", model, lo, hi)
+        if off then
+            return nil
+        end
+        local back, high = math.max(1, math.min(8, -buffer.readf32(lo, 4))), buffer.readf32(hi, 8)
+        local s = { back = back }
+        if trailer then
+            s.x, s.y, s.z = 0, -back, math.max(0.3, math.min(1.2, high * 0.6))
+            s.side, s.down, s.flap = -110, 0, trailer == "quadtrailer"
+        else
+            s.x, s.y, s.z, s.side, s.down = 0.4, -back + 0.45, 0.17, -17, 27
+            local bone = P("ENTITY::GET_ENTITY_BONE_INDEX_BY_NAME", "h,u32->i32", h, LOCK)
+            if bone and bone >= 0 then
+                local x, y, z = P("ENTITY::GET_WORLD_POSITION_OF_ENTITY_BONE", "h,i32->v3", h, bone)
+                if x and (x ~= 0 or y ~= 0) then
+                    x, y, z = P("ENTITY::GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS", "h,v3->v3", h, x, y, z)
+                    if x and math.abs(x) < 1.5 and math.abs(y) < 8 and math.abs(z) < 3 then
+                        s.x, s.y, s.z = x + 0.4, y + 0.3, z + 0.03
+                    end
+                end
+            end
+        end
+        sizes[key] = s
+        return s
+    end
+
+    -- The scripts that run now, by name
+    local function look_for_others()
+        if clock < others_till then
+            return
+        end
+        others, others_till = {}, clock + 3
+        local ok, stats = pcall(function()
+            return vise.perf.stats()
+        end)
+        for _, script in ipairs(ok and type(stats) == "table" and stats.scripts or {}) do
+            for _, name in ipairs({ AT_TRAILER, table.unpack(AT_TRUNK) }) do
+                if string.find(string.lower(tostring(script.name)), name, 1, true) then
+                    others[name] = true
+                end
+            end
+        end
+    end
+
+    local function look_for_spot()
+        local ped = P("PLAYER::PLAYER_PED_ID", "->h")
+        if not there(ped) or P("PED::IS_PED_IN_ANY_VEHICLE", "h,b,b,b->b", ped, true, false, false) == true then
+            return nil
+        end
+        if not trailers then
+            trailers = {}
+            for _, name in ipairs(TRAILERS) do
+                trailers[model_text(vise.mm3_64(name))] = name
+            end
+        end
+        local px, py, pz = P("ENTITY::GET_ENTITY_COORDS", "h,b->v3", ped, true)
+        if not px then
+            return nil
+        end
+        look_for_others()
+        local best = nil
+        for _, h in ipairs(vehicles(px, py, pz)) do
+            local model = there(h) and P("ENTITY::GET_ENTITY_MODEL", "h->u64", h)
+            local trailer = model and trailers[model_text(model)]
+            -- without Hitch Your Stash there are no bags in a trailer
+            if trailer and not others[AT_TRAILER] then
+                model = nil
+            end
+            if model and (trailer or (P("VEHICLE::GET_VEHICLE_DOOR_ANGLE_RATIO", "h,i32->f32", h, BOOT) or 0) > 0.1) then
+                local size = size_of(h, model, trailer)
+                local x, y, z = P("ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS", "h,v3->v3", h, 0, size and -size.back or 0, 0)
+                local far = x and math.sqrt((x - px) ^ 2 + (y - py) ^ 2)
+                if far and far < 2 and math.abs(pz - z) < 2.5 and (not best or far < best.far) then
+                    best = { h = h, far = far, size = size, trailer = trailer }
+                end
+            end
+        end
+        -- the game keeps the player's own cars as mission entities, cars from the street not
+        if off or not best or (not best.trailer and P("ENTITY::IS_ENTITY_A_MISSION_ENTITY", "h->b", best.h) ~= true) then
+            return nil
+        end
+        local mx, my = P("ENTITY::GET_ENTITY_COORDS", "h,b->v3", best.h, true)
+        local fx, fy = P("ENTITY::GET_ENTITY_FORWARD_VECTOR", "h->v3", ped)
+        if off or not mx or not fx then
+            return nil
+        end
+        mx, my = mx - px, my - py
+        if fx * mx + fy * my <= 0.5 * math.sqrt(mx * mx + my * my) * math.sqrt(fx * fx + fy * fy)
+            or (P("PLAYER::GET_PLAYER_WANTED_LEVEL", "h->i32", ped) or 0) > 0 or P("PED::IS_PED_IN_MELEE_COMBAT", "h->b", ped) == true then
+            return nil
+        end
+        local s = best.size
+        best.x, best.y, best.z = P("ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS", "h,v3->v3", best.h, s.x, s.y, s.z)
+        return best.x and best or nil
+    end
+
+    local function lines_above()
+        if spot.trailer then
+            return spot.size.flap and 2 or 1
+        end
+        local n = 0
+        for _, name in ipairs(AT_TRUNK) do
+            n = n + (others[name] and 1 or 0)
+        end
+        return n
+    end
+
+    local function plain(text)
+        return string.upper((string.gsub(text, "[\194-\244][\128-\191]*", PLAIN)))
+    end
+
+    -- The prompt in pieces (the game's own letters and buttons, and the key's picture). They are laid out once and then only
+    -- put in their place, which costs next to nothing.
+    local function lay_out()
+        local gameui = vise.gameui
+        if type(gameui) ~= "table" or type(gameui.game_atlas) ~= "function" then
+            return nil
+        end
+        local ok, atlas = pcall(gameui.game_atlas)
+        if not ok or type(atlas) ~= "table" or type(atlas.fonts) ~= "table" then
+            return nil
+        end
+        local W, H = Draw.width(), Draw.height()
+        local pieces = {}
+        local function add(key, hash, x, y, w, h, c, u1, v1, u2, v2)
+            pieces[#pieces + 1] = { key, hash, (x + w / 2) / W, (y + h / 2) / H, w / W, h / H, c[1], c[2], c[3], math.floor(c[4] * 255 + 0.5), u1, v1, u2, v2 }
+        end
+        local function letters(text, x, y, size, c)
+            local px, font = size * (Draw.state.screen_h or H) / H, nil
+            for _, f in ipairs(atlas.fonts) do -- the smallest that is big enough, else the biggest
+                if f.face == "heavy" and (not font or (font.size < px * 0.95 and f.size > font.size) or (f.size >= px * 0.95 and f.size < font.size)) then
+                    font = f
+                end
+            end
+            if not font then
+                return nil
+            end
+            local at, g, scale = {}, font.glyphs, size / font.size
+            for i = 1, #g, 7 do
+                at[g[i]] = i
+            end
+            for n = 1, #text do
+                local code = string.byte(text, n)
+                local i = at[code] or at[63]
+                if i then
+                    if code ~= 32 and c then
+                        add(atlas.key, atlas.hash, x + g[i + 5] * scale, y - font.pad * scale, g[i + 3] * scale, g[i + 4] * scale, c,
+                            g[i + 1] / atlas.width, g[i + 2] / atlas.height, (g[i + 1] + g[i + 3]) / atlas.width, (g[i + 2] + g[i + 4]) / atlas.height)
+                    end
+                    x = x + g[i + 6] * scale
+                end
+            end
+            return x
+        end
+        local words, key = string.match(HUD.merge, "^(.-)%s*%((.-)%)")
+        if string.find(plain(HUD.merge), "[\128-\255]") then -- the font has no Cyrillic
+            words, key = string.match(TEXTS["en"].merge, "^(.-)%s*%((.-)%)")
+        end
+        local icon, wide = pad and atlas.icons and atlas.icons[ICONS[button]], 34
+        if icon then
+            local w, h = icon[3] * 34 / 40, icon[4] * 34 / 40
+            wide = w
+            add(atlas.key, atlas.hash, 0, 17 - h / 2, w, h, WHITE, icon[1] / atlas.width, icon[2] / atlas.height, (icon[1] + icon[3]) / atlas.width, (icon[2] + icon[4]) / atlas.height)
+        else
+            local text = pad and button or plain(key or KEY)
+            local long = letters(text, 0, 0, 19, nil)
+            if not long then
+                return nil
+            end
+            wide = math.max(36, long + 16)
+            local cap = Draw.picture(KEY_PICTURE)
+            if cap then -- both ends and what is between them
+                local hash = vise.joaat(cap.name)
+                add(cap.key, hash, -1, -1, 18, 36, WHITE, 0, 0, 0.5, 1)
+                add(cap.key, hash, 17, -1, wide - 34, 36, WHITE, 0.49, 0, 0.51, 1)
+                add(cap.key, hash, wide - 17, -1, 18, 36, WHITE, 0.5, 0, 1, 1)
+            end
+            letters(text, (wide - long) / 2, 6, 19, cap and INK or WHITE)
+        end
+        words = plain(words or HUD.merge)
+        if not letters(words, wide + 16, 4, 28, SHADOW) then
+            return nil
+        end
+        letters(words, wide + 14, 2, 28, WHITE)
+        return pieces
+    end
+
+    -- Which device was used last. Only what would change it is looked at.
+    local function watch_device()
+        if pad then
+            for _, key in ipairs({ "W", "A", "S", "D" }) do
+                if vise.input.is_down(key) == true then
+                    pad = false
+                    return
+                end
+            end
+            return
+        end
+        for _, axis in ipairs({ "LX", "LY", "RX", "RY" }) do
+            if math.abs(vise.input.pad_axis(axis) or 0) > 0.3 then
+                pad = true
+                return
+            end
+        end
+    end
+
+    local function put()
+        local project = UIKit.hooks.world_to_screen
+        if not project then
+            return
+        end
+        local x, y = project(spot.x, spot.y, spot.z)
+        if not x or x < 0.1 or x > 0.9 or y < 0.05 or y > 0.95 then
+            return
+        end
+        if not ready or clock > ready.till or ready.pad ~= pad or ready.button ~= button or ready.words ~= HUD.merge then
+            ready = { pieces = lay_out(), till = clock + 2, pad = pad, button = button, words = HUD.merge }
+        end
+        local frame = vise.native.call(FRAME_COUNT, "->i32")
+        if not ready.pieces or frame == last_frame then -- twice in one picture would be drawn double
+            return
+        end
+        last_frame = frame
+        x, y = x + spot.size.side / Draw.width(), y + (spot.size.down + lines_above() * LINE) / Draw.height()
+        for _, p in ipairs(ready.pieces) do
+            vise.native.call(SPRITE, SPRITE_SIG, p[1], p[2], x + p[3], y + p[4], p[5], p[6], 0, p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14])
+        end
+    end
+
+    local function run(dt)
+        clock = clock + dt
+        look = look - dt
+        if look <= 0 then
+            spot = look_for_spot()
+            look = spot and 0.2 or 0.4
+        end
+        if not spot then
+            was_down = true -- a button that is down on the way here does nothing
+            return false
+        end
+        kit_wait = kit_wait - dt
+        if kit_wait <= 0 then -- keeps the size of the screen up to date
+            kit_wait = 0.25
+            UIKit.tick(0.25)
+        end
+        watch_device()
+        local down = vise.input.pad_is_down(button) == true
+        local pressed = down and not was_down
+        was_down = down
+        pad = pad or down
+        if vise.input.is_down("TAB") == true or vise.input.pad_is_down("LB") == true then -- the loadout is open
+            return false
+        end
+        if pad and PAD_QUIET[button] then
+            for _, list in ipairs({ PAD_QUIET[button], button ~= "DPAD_DOWN" and WHEEL or {} }) do
+                for _, action in ipairs(list) do
+                    P("PAD::DISABLE_CONTROL_ACTION", "i32,u32,b->", 0, action, false)
+                end
+            end
+        end
+        if job or plan or fault then
+            return false
+        end
+        put()
+        return pressed
+    end
+
+    -- True once when the button is pressed at a trunk
+    function at_trunk(dt)
+        if off or button == "OFF" then
+            return false
+        end
+        local ok, pressed = pcall(run, dt)
+        if not ok then
+            off = true
+            log("prompt at the trunk is off: " .. string.sub(tostring(pressed), 1, 200))
+            return false
+        end
+        return pressed and not off
+    end
+end
+
+local function pad_name(words)
+    if button == "OFF" then
+        return words.pad_off
+    end
+    return PAD_LABELS[button] or words[button == "DPAD_RIGHT" and "pad_right" or button == "DPAD_LEFT" and "pad_left" or "pad_down"]
+end
+
+local function pad_label()
+    return T.pad .. ": " .. pad_name(T)
+end
+
+local function next_button()
+    button = PAD_ORDER[(table.find(PAD_ORDER, button) or #PAD_ORDER) % #PAD_ORDER + 1]
+    pcall(vise.storage.set, "pad", button)
+    page:set_label("pad", pad_label())
+    bridge:sync(true)
+end
+
 local function next_language()
     local at = table.find(LANGUAGES, language) or 1
     language = LANGUAGES[at % #LANGUAGES + 1]
@@ -1201,10 +1659,12 @@ local function next_language()
     page.description = T.desc
     page:set_label("merge", T.merge)
     page:set_label("list", T.list)
+    page:set_label("pad", pad_label())
     page:set_label("language", row)
     -- menu_bridge has no function for changing a description
     local items = page._items_by_id
-    if items and items["merge"] and items["list"] then
+    if items and items["merge"] and items["list"] and items["pad"] then
+        items["pad"].description = T.pad_desc
         items["merge"].description = T.merge_desc
         items["list"].description = T.list_desc
     end
@@ -1216,6 +1676,10 @@ local function build_menu()
     if ok and type(saved) == "string" and TEXTS[saved] then
         language = saved
     end
+    ok, saved = pcall(vise.storage.get, "pad")
+    if ok and table.find(PAD_ORDER, saved) then
+        button = saved
+    end
     local row = apply_language()
     page = bridge:add_menu("merge_da_bags", T.title, T.desc)
     page:add_action("merge", T.merge, T.merge_desc, function()
@@ -1224,6 +1688,7 @@ local function build_menu()
     page:add_action("list", T.list, T.list_desc, function()
         begin("list")
     end)
+    page:add_action("pad", pad_label(), T.pad_desc, next_button)
     page:add_action("language", row, "Select to switch to the next language. Auto uses the game's language.", next_language)
     bridge:sync(true)
 end
@@ -1245,7 +1710,8 @@ vise.on_tick(function(dt)
         poll_timer = 0
         bridge:poll()
     end
-    if key_pressed() then
+    local by_pad = at_trunk(dt)
+    if key_pressed() or by_pad then
         begin("merge")
     end
     if bridge:is_dirty() then
@@ -1269,4 +1735,4 @@ vise.ui.on_hud(function()
     end
 end)
 
-log("1.0.5 loaded")
+log("1.1.0 loaded")

@@ -1,6 +1,7 @@
--- Merge Da Bags 1.0.5 for ViceHook (Lua mod, GTA VI 1.0.2.1)
+-- Merge Da Bags 1.1.0 for ViceHook (Lua mod, GTA VI 1.0.2.1)
 --
 --   PAGE DOWN : puts the loot of your stash bags together.
+--   Controller: D-pad right, only at the trunk of an own car.
 --
 -- Also in ViceMenu under Lua mods. Only bags in the same place are merged: in the same trunk, or carried by the
 -- same character. A bag is filled until nothing more fits, the rest stays where it is. The game itself removes a bag
@@ -9,9 +10,24 @@
 -- Install: unzip into the mods folder, so that this is scripts\merge-da-bags\main.lua. Needs ViceHook 0.16.0.
 --
 -- Credits: the layout of the inventory and most item hashes come from Maxello1's Stash Bag addon and Kerosene's
--- inventory.cpp (github.com/ACDevkit/Kerosene, MIT).
+-- inventory.cpp (github.com/ACDevkit/Kerosene, MIT). A prompt at the trunk was jnsdias' idea, in Smart Trunk
+-- (github.com/jnsdias/smart-trunk, MIT). The check whether the player stands behind the car is from there too.
 
 local KEY = "PAGEDOWN"
+-- The controller only counts at the trunk of an own car. Everywhere else its buttons belong to the game.
+local PAD_ORDER = { "DPAD_RIGHT", "DPAD_LEFT", "DPAD_DOWN", "RB", "LS", "RS", "OFF" }
+local PAD_LABELS = { RB = "RB / R1", LS = "LS / L3", RS = "RS / R3" }
+-- What the D-pad does in the game (character wheel with slow motion, HUD), measured. Off while the prompt is there.
+local WHEEL = { 0x972F8D1E, 0xAC4BD4F1, 0xE8342FF2, 0x580C4473 }
+local PAD_QUIET = {
+    DPAD_RIGHT = { 0x9E9C0EE4, 0x73846677, 0xEED15F18, 0x08BD758C, 0x28725E5D, 0x20190AB4, 0x6D1319BE, 0xC1989F95, 0x52BE9169,
+        0x35FE20E3, 0x51B5B887, 0xF72F6DE8, 0x50BA1A77, 0x3E7CF9A4, 0xB985AA5E, 0x41E80497, 0x24E94299, 0xE3238029, 0xC870B7ED,
+        0x23B3BDBA },
+    DPAD_LEFT = { 0x827E9EE8, 0x80F28E95, 0x9EDC8D65, 0x877F1027, 0xE0D75B00, 0xC97792B7, 0x540B2C5C, 0x7851FB31, 0x1C69712E,
+        0xF2B5002A, 0x3C99CA5C, 0xC7083798, 0x7D7CF35A, 0x9046260A, 0x73AE2036 },
+    DPAD_DOWN = { 0x0F39B3D4 },
+}
+local PAD_NAMES = { DPAD_RIGHT = "right", DPAD_LEFT = "left", DPAD_DOWN = "down", RB = "rb", LS = "ls", RS = "rs" } -- in vh.pad()
 local LINES_PER_TICK = 8
 local WAIT_AFTER_MOVE = 0.4 -- seconds, the game works a transfer off in a queue
 local WAIT_BEFORE_CHECK = 1.5
@@ -84,6 +100,12 @@ local TEXTS = {
         title = "Merge Da Bags",
         desc = "Puts the loot of several stash bags together.",
         merge = "Merge bags (Page Down)",
+        pad = "Controller",
+        pad_off = "off",
+        pad_right = "D-pad right",
+        pad_left = "D-pad left",
+        pad_down = "D-pad down",
+        pad_desc = "Merges your bags when you stand at the trunk of your own car. Off also hides the prompt there. Select for the next button.",
         merge_desc = "Moves your loot into as few bags as possible. Works for bags in the same trunk or carried by the same character.",
         list = "Write bag contents to the log",
         list_desc = "Lists all stash bags with their loot in ViceHook.log. Changes nothing.",
@@ -104,6 +126,12 @@ local TEXTS = {
         title = "Merge Da Bags",
         desc = "Legt die Beute aus mehreren Taschen zusammen.",
         merge = "Taschen zusammenlegen (Bild ab)",
+        pad = "Controller",
+        pad_off = "aus",
+        pad_right = "Steuerkreuz rechts",
+        pad_left = "Steuerkreuz links",
+        pad_down = "Steuerkreuz unten",
+        pad_desc = "Legt die Taschen zusammen, wenn du am Kofferraum deines eigenen Autos stehst. Aus blendet auch den Hinweis dort aus. Auswählen für den nächsten Knopf.",
         merge_desc = "Packt deine Beute in möglichst wenige Taschen. Gilt für Taschen im selben Kofferraum oder bei derselben Figur.",
         list = "Tascheninhalt ins Log schreiben",
         list_desc = "Listet alle Beutetaschen mit Inhalt in ViceHook.log auf. Ändert nichts.",
@@ -124,6 +152,12 @@ local TEXTS = {
         title = "Merge Da Bags",
         desc = "Regroupe le butin de plusieurs sacs.",
         merge = "Regrouper les sacs (Page suiv.)",
+        pad = "Manette",
+        pad_off = "désactivé",
+        pad_right = "Croix droite",
+        pad_left = "Croix gauche",
+        pad_down = "Croix bas",
+        pad_desc = "Regroupe les sacs quand tu es au coffre de ta propre voiture. Désactivé masque aussi l'indication. Sélectionner pour le bouton suivant.",
         merge_desc = "Range votre butin dans le moins de sacs possible. Pour les sacs dans le même coffre ou portés par le même personnage.",
         list = "Écrire le contenu des sacs dans le journal",
         list_desc = "Liste tous les sacs et leur butin dans ViceHook.log. Ne modifie rien.",
@@ -144,6 +178,12 @@ local TEXTS = {
         title = "Merge Da Bags",
         desc = "Junta el botín de varias bolsas.",
         merge = "Juntar bolsas (Av Pág)",
+        pad = "Mando",
+        pad_off = "desactivado",
+        pad_right = "Cruceta derecha",
+        pad_left = "Cruceta izquierda",
+        pad_down = "Cruceta abajo",
+        pad_desc = "Junta las bolsas cuando estás en el maletero de tu propio coche. Desactivado también oculta el aviso. Selecciona para el siguiente botón.",
         merge_desc = "Pasa tu botín al menor número de bolsas posible. Para bolsas en el mismo maletero o que lleva el mismo personaje.",
         list = "Escribir el contenido en el registro",
         list_desc = "Muestra todas las bolsas y su botín en ViceHook.log. No cambia nada.",
@@ -164,6 +204,12 @@ local TEXTS = {
         title = "Merge Da Bags",
         desc = "Unisce il bottino di più borse.",
         merge = "Unisci borse (Pag giù)",
+        pad = "Controller",
+        pad_off = "disattivato",
+        pad_right = "Croce direzionale destra",
+        pad_left = "Croce direzionale sinistra",
+        pad_down = "Croce direzionale giù",
+        pad_desc = "Unisce le borse quando sei al bagagliaio della tua auto. Disattivato nasconde anche il suggerimento. Seleziona per il pulsante successivo.",
         merge_desc = "Sposta il tuo bottino nel minor numero di borse possibile. Vale per borse nello stesso bagagliaio o portate dallo stesso personaggio.",
         list = "Scrivi il contenuto delle borse nel log",
         list_desc = "Elenca tutte le borse e il bottino in ViceHook.log. Non cambia nulla.",
@@ -184,6 +230,12 @@ local TEXTS = {
         title = "Merge Da Bags",
         desc = "Junta o saque de várias bolsas.",
         merge = "Juntar bolsas (Page Down)",
+        pad = "Controle",
+        pad_off = "desativado",
+        pad_right = "Direcional direito",
+        pad_left = "Direcional esquerdo",
+        pad_down = "Direcional para baixo",
+        pad_desc = "Junta as bolsas quando você está no porta-malas do seu carro. Desativado também oculta o aviso. Selecione para o próximo botão.",
         merge_desc = "Passa seu saque para o menor número de bolsas possível. Vale para bolsas no mesmo porta-malas ou com o mesmo personagem.",
         list = "Gravar o conteúdo das bolsas no log",
         list_desc = "Lista todas as bolsas e o saque em ViceHook.log. Não altera nada.",
@@ -204,6 +256,12 @@ local TEXTS = {
         title = "Merge Da Bags",
         desc = "Łączy łupy z kilku toreb.",
         merge = "Połącz torby (Page Down)",
+        pad = "Pad",
+        pad_off = "wyłączone",
+        pad_right = "Krzyżak w prawo",
+        pad_left = "Krzyżak w lewo",
+        pad_down = "Krzyżak w dół",
+        pad_desc = "Łączy torby, gdy stoisz przy bagażniku własnego auta. Wyłączenie ukrywa też podpowiedź. Wybierz, aby zmienić przycisk.",
         merge_desc = "Przenosi twój łup do jak najmniejszej liczby toreb. Dotyczy toreb w tym samym bagażniku lub noszonych przez tę samą postać.",
         list = "Zapisz zawartość toreb w logu",
         list_desc = "Wypisuje wszystkie torby i łupy w ViceHook.log. Niczego nie zmienia.",
@@ -224,6 +282,12 @@ local TEXTS = {
         title = "Merge Da Bags",
         desc = "Складывает добычу из нескольких сумок вместе.",
         merge = "Объединить сумки (Page Down)",
+        pad = "Геймпад",
+        pad_off = "выкл",
+        pad_right = "Крестовина вправо",
+        pad_left = "Крестовина влево",
+        pad_down = "Крестовина вниз",
+        pad_desc = "Объединяет сумки у багажника вашей машины. Выкл. также скрывает подсказку. Выберите, чтобы сменить кнопку.",
         merge_desc = "Перекладывает вашу добычу в как можно меньшее число сумок. Для сумок в одном багажнике или у одного персонажа.",
         list = "Записать содержимое сумок в журнал",
         list_desc = "Выводит все сумки и добычу в ViceHook.log. Ничего не меняет.",
@@ -244,6 +308,12 @@ local TEXTS = {
         title = "Merge Da Bags",
         desc = "Birden fazla çantadaki ganimeti birleştirir.",
         merge = "Çantaları birleştir (Page Down)",
+        pad = "Kontrolcü",
+        pad_off = "kapalı",
+        pad_right = "Yön tuşu sağ",
+        pad_left = "Yön tuşu sol",
+        pad_down = "Yön tuşu aşağı",
+        pad_desc = "Kendi arabanın bagajında dururken çantaları birleştirir. Kapalıyken ipucu da gizlenir. Sonraki düğme için seç.",
         merge_desc = "Ganimetini mümkün olan en az sayıda çantaya taşır. Aynı bagajdaki veya aynı karakterin taşıdığı çantalar için.",
         list = "Çanta içeriğini günlüğe yaz",
         list_desc = "Tüm çantaları ve ganimeti ViceHook.log dosyasına yazar. Hiçbir şeyi değiştirmez.",
@@ -264,6 +334,12 @@ local TEXTS = {
         title = "Merge Da Bags",
         desc = "将多个赃物袋中的赃物合并。",
         merge = "合并袋子 (Page Down)",
+        pad = "手柄",
+        pad_off = "关闭",
+        pad_right = "方向键右",
+        pad_left = "方向键左",
+        pad_down = "方向键下",
+        pad_desc = "站在自己车辆的后备箱旁时合并袋子。 关闭后提示也会隐藏。选择以切换到下一个按键。",
         merge_desc = "将你的赃物集中到尽可能少的袋子里。适用于同一后备箱内或同一角色携带的袋子。",
         list = "将袋子内容写入日志",
         list_desc = "在 ViceHook.log 中列出所有袋子及赃物。不做任何更改。",
@@ -272,6 +348,12 @@ local TEXTS = {
         title = "Merge Da Bags",
         desc = "將多個贓物袋中的贓物合併。",
         merge = "合併袋子 (Page Down)",
+        pad = "手把",
+        pad_off = "關閉",
+        pad_right = "方向鍵右",
+        pad_left = "方向鍵左",
+        pad_down = "方向鍵下",
+        pad_desc = "站在自己車輛的後車廂旁時合併袋子。 關閉後提示也會隱藏。選擇以切換到下一個按鍵。",
         merge_desc = "將你的贓物集中到盡可能少的袋子裡。適用於同一後車廂內或同一角色攜帶的袋子。",
         list = "將袋子內容寫入記錄檔",
         list_desc = "在 ViceHook.log 中列出所有袋子及贓物。不做任何變更。",
@@ -321,6 +403,7 @@ local fault = false -- a native failed: the mod stays off until it is reloaded
 local listing = {} -- lines of the bag list still to be written
 local message = nil
 local message_left = 0
+local button = "DPAD_RIGHT"
 local last_ticks = nil
 local auto_code = "en"
 local ready = false
@@ -804,6 +887,94 @@ local function apply_language()
     log("language " .. code .. (language == "auto" and " (auto)" or ""))
 end
 
+-- ---------------------------------------------------------------------------------------------------------------------
+-- The controller at the trunk of an own car. A failure in here turns only this off.
+-- ---------------------------------------------------------------------------------------------------------------------
+local pad_off, near_trunk, was_down, pad_there, look_left = false, false, true, false, 0
+
+-- The nearest car the player stands behind and looks at, if it is an own one
+local function behind_own_car()
+    local ped = vh.native("PLAYER::PLAYER_PED_ID")
+    if not ped or vh.native("PED::IS_PED_IN_ANY_VEHICLE", ped, true, false, false) then
+        return false
+    end
+    local me = vh.native("ENTITY::GET_ENTITY_COORDS", ped, true)
+    local ahead = vh.native("ENTITY::GET_ENTITY_FORWARD_VECTOR", ped)
+    local set = vh.native("ITEMSETS::CREATE_ITEMSET", true)
+    if not set or set == 0 or set == -1 then
+        return false
+    end
+    vh.native("ENTITY::_GET_ENTITIES_NEAR_POINT", me, 8.0, set, 2) -- 2 = vehicles
+    local cars = {}
+    for i = 0, math.min(vh.native("ITEMSETS::GET_ITEMSET_SIZE", set), 64) - 1 do
+        cars[#cars + 1] = vh.native("MISC::_GET_VEHICLE_FROM_INDEXED_ITEM", vh.native("ITEMSETS::GET_INDEXED_ITEM_IN_ITEMSET", i, set))
+    end
+    vh.native("ITEMSETS::DESTROY_ITEMSET", set)
+    local best, nearest = nil, 100
+    for _, car in ipairs(cars) do
+        local middle = vh.native("ENTITY::GET_ENTITY_COORDS", car, true)
+        local rear = vh.native("ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS", car, { x = 0.0, y = -1.0, z = 0.0 })
+        local dx, dy, bx, by = me.x - middle.x, me.y - middle.y, rear.x - middle.x, rear.y - middle.y
+        local back, side = dx * bx + dy * by, math.abs(dx * by - dy * bx)
+        local faces = -(ahead.x * dx + ahead.y * dy) > 0.5 * math.sqrt(dx * dx + dy * dy)
+        if back > 1.5 and back < 4.5 and side < 1.3 and math.abs(me.z - middle.z) < 2 and faces and back + side < nearest then
+            best, nearest = car, back + side
+        end
+    end
+    -- the game keeps the player's own cars as mission entities, cars from the street not
+    return best ~= nil and vh.native("ENTITY::IS_ENTITY_A_MISSION_ENTITY", best) == true
+end
+
+local function look_at_pad(dt)
+    local p = vh.pad() -- nil without a controller
+    pad_there = p ~= nil
+    if not p then
+        near_trunk = false
+        return false
+    end
+    look_left = look_left - dt
+    if look_left <= 0 then
+        near_trunk = behind_own_car()
+        look_left = near_trunk and 0.2 or 0.4
+    end
+    local down = p[PAD_NAMES[button]] == true
+    local pressed = near_trunk and down and not was_down and not p.lb
+    was_down = down or not near_trunk
+    if near_trunk and not p.lb and PAD_QUIET[button] then
+        for _, list in ipairs({ PAD_QUIET[button], button ~= "DPAD_DOWN" and WHEEL or {} }) do
+            for _, action in ipairs(list) do
+                vh.native("PAD::DISABLE_CONTROL_ACTION", 0, action, false)
+            end
+        end
+    end
+    return pressed
+end
+
+-- True once when the button is pressed at a trunk
+local function at_trunk(dt)
+    if pad_off or button == "OFF" then
+        return false
+    end
+    local ok, pressed = pcall(look_at_pad, dt)
+    if not ok then
+        pad_off = true
+        log("controller at the trunk is off: " .. tostring(pressed):sub(1, 200))
+        return false
+    end
+    return pressed
+end
+
+local function prompt_shown()
+    return near_trunk and pad_there and not pad_off and button ~= "OFF" and not (job or plan or fault)
+end
+
+local function pad_name(words)
+    if button == "OFF" then
+        return words.pad_off
+    end
+    return PAD_LABELS[button] or words[button == "DPAD_RIGHT" and "pad_right" or button == "DPAD_LEFT" and "pad_left" or "pad_down"]
+end
+
 local function rebuild_page()
     local options, index = {}, 1
     for i, code in ipairs(LANGUAGES) do
@@ -821,6 +992,18 @@ local function rebuild_page()
         begin("list")
     end)
     page:info(T.list_desc)
+    local names, at, chosen = {}, 1, button
+    for i, b in ipairs(PAD_ORDER) do
+        button = b
+        names[i] = pad_name(T)
+        at = b == chosen and i or at
+    end
+    button = chosen
+    page:choice(T.pad, names, at, function(i)
+        button = PAD_ORDER[i]
+        vh.store.set("pad", button)
+    end)
+    page:info(T.pad_desc)
     page:choice("Language", options, index, function(i)
         language = LANGUAGES[i]
         vh.store.set("language", language)
@@ -835,6 +1018,10 @@ local function draw_hud()
         -- Below the line of Frozen Rivals
         vh.draw.rect(0.012, 0.058, math.max(vh.text_width(message, 0.02), 0.10) + 0.012, 0.030, 0x0D121FCC)
         vh.draw.text(message, 0.018, 0.062, 0.02, 0xFFBF40FF)
+    elseif prompt_shown() then
+        local text = pad_name(HUD) .. ": " .. (HUD.merge:gsub("%s*%(.*", ""))
+        vh.draw.rect(0.012, 0.058, vh.text_width(text, 0.02) + 0.012, 0.030, 0x0D121FCC)
+        vh.draw.text(text, 0.018, 0.062, 0.02, 0xFFFFFFFF)
     end
 end
 
@@ -849,6 +1036,10 @@ vh.on_frame(function()
         if type(saved) == "string" and TEXTS[saved] then
             language = saved
         end
+        saved = vh.store.get("pad", button)
+        for _, b in ipairs(PAD_ORDER) do
+            button = b == saved and b or button
+        end
         apply_language()
         rebuild_page()
     end
@@ -858,6 +1049,9 @@ vh.on_frame(function()
     last_ticks = now
     if message_left > 0 then
         message_left = message_left - dt
+    end
+    if at_trunk(dt) then
+        begin("merge")
     end
     for _ = 1, math.min(#listing, LINES_PER_TICK) do
         log(table.remove(listing, 1))
@@ -870,4 +1064,4 @@ vh.on_frame(function()
     draw_hud()
 end)
 
-log("1.0.5 loaded")
+log("1.1.0 loaded")
